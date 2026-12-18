@@ -1,0 +1,125 @@
+package com.pulseplay.playback
+
+import android.media.audiofx.BassBoost
+import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
+import android.media.audiofx.PresetReverb
+import android.media.audiofx.Virtualizer
+
+class AudioFxController(
+    audioSessionId: Int,
+    private val onError: (String) -> Unit,
+) : AutoCloseable {
+    private val equalizer = createEffect("Equalizer") { Equalizer(0, audioSessionId) }
+    private val bassBoost = createEffect("Bass boost") { BassBoost(0, audioSessionId) }
+    private val reverb = createEffect("Reverb") { PresetReverb(0, audioSessionId) }
+    private val virtualizer = createEffect("Virtualizer") { Virtualizer(0, audioSessionId) }
+    private val loudnessEnhancer = createEffect("Volume boost") { LoudnessEnhancer(audioSessionId) }
+
+    val bandCount: Int
+        get() = equalizer?.numberOfBands?.toInt() ?: 0
+
+    fun setEnabled(enabled: Boolean) = safely("Equalizer") {
+        equalizer?.enabled = enabled
+    }
+
+    fun setBandLevel(displayBand: Int, levelDb: Int) = safely("Equalizer") {
+        equalizer?.let { eq ->
+            val bands = eq.numberOfBands.toInt()
+            if (bands > 0) {
+                val band = (displayBand.coerceIn(0, 9) * (bands - 1) / 9).toShort()
+                val range = eq.bandLevelRange
+                val level = (levelDb * 100).coerceIn(range[0].toInt(), range[1].toInt()).toShort()
+                eq.setBandLevel(band, level)
+            }
+        }
+    }
+
+    fun setPreset(preset: String) {
+        val curve = presets[preset] ?: return
+        safely("Equalizer") {
+            equalizer?.let { eq ->
+                val count = eq.numberOfBands.toInt().coerceAtMost(curve.size)
+                repeat(count) { index ->
+                    val range = eq.bandLevelRange
+                    val value = (curve[index] * 100).toInt().toShort()
+                    eq.setBandLevel(index.toShort(), value.coerceIn(range[0], range[1]))
+                }
+                eq.enabled = true
+            }
+        }
+    }
+
+    fun setBassBoost(enabled: Boolean, strength: Int) = safely("Bass boost") {
+        bassBoost?.apply {
+            setStrength(strength.coerceIn(0, 1000).toShort())
+            this.enabled = enabled
+        }
+    }
+
+    fun setReverb(enabled: Boolean) = safely("Reverb") {
+        reverb?.apply {
+            preset = PresetReverb.PRESET_LARGEHALL
+            this.enabled = enabled
+        }
+    }
+
+    fun setVirtualizer(enabled: Boolean, strength: Int) = safely("Virtualizer") {
+        virtualizer?.apply {
+            setStrength(strength.coerceIn(0, 1000).toShort())
+            this.enabled = enabled
+        }
+    }
+
+    fun setLoudnessBoost(gainMb: Int) = safely("Volume boost") {
+        loudnessEnhancer?.apply {
+            setTargetGain(gainMb.coerceIn(0, 1_000))
+            enabled = gainMb > 0
+        }
+    }
+
+    override fun close() {
+        listOfNotNull<android.media.audiofx.AudioEffect>(
+            equalizer,
+            bassBoost,
+            reverb,
+            virtualizer,
+            loudnessEnhancer,
+        ).forEach { effect -> safely("Audio effect release") { effect.release() } }
+    }
+
+    private inline fun safely(effectName: String, action: () -> Unit) {
+        try {
+            action()
+        } catch (error: RuntimeException) {
+            onError("$effectName is unavailable: ${error.message ?: "device effect error"}")
+        }
+    }
+
+    private fun <T> createEffect(name: String, factory: () -> T): T? = try {
+        factory()
+    } catch (error: RuntimeException) {
+        onError("$name is unavailable: ${error.message ?: "device effect error"}")
+        null
+    }
+
+    companion object {
+        val presetNames = listOf(
+            "Normal", "Classical", "Dance", "Flat", "Folk",
+            "Heavy Metal", "Hip-hop", "Jazz", "Pop", "Rock",
+        )
+
+        private val presets = mapOf(
+            "Normal" to floatArrayOf(0f, 0f, 0f, 0f, 0f),
+            "Classical" to floatArrayOf(0.2f, 0.1f, -0.1f, 0.2f, 0.35f),
+            "Dance" to floatArrayOf(0.35f, 0.15f, 0f, 0.2f, 0.3f),
+            "Flat" to floatArrayOf(0f, 0f, 0f, 0f, 0f),
+            "Folk" to floatArrayOf(0.15f, 0.05f, 0.1f, 0.1f, 0.05f),
+            "Heavy Metal" to floatArrayOf(0.35f, 0.15f, -0.1f, 0.2f, 0.4f),
+            "Hip-hop" to floatArrayOf(0.4f, 0.25f, 0f, 0.1f, 0.25f),
+            "Jazz" to floatArrayOf(0.2f, 0.1f, -0.05f, 0.1f, 0.2f),
+            "Pop" to floatArrayOf(-0.1f, 0.1f, 0.25f, 0.1f, -0.05f),
+            "Rock" to floatArrayOf(0.3f, 0.15f, -0.05f, 0.15f, 0.3f),
+        )
+    }
+}

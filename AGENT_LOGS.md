@@ -1,0 +1,35 @@
+# Agent Logs
+
+## 2026-12-19 — Initial scaffold
+
+- Workspace had no Android project; created a new Kotlin/Compose Android application named PulsePlay.
+- Added an explicit no-`INTERNET` manifest and Media3/Room/Compose dependencies.
+- Established a premium dark studio UI shell with original PulsePlay branding and library/player navigation.
+- Added the Gradle 8.9 wrapper scripts and official wrapper bootstrap JAR.
+
+## Phase 1 — Foundation
+
+- Added the Compose theme, local library shell, custom app icon, offline manifest, and build documentation.
+- Compile check: `.\gradlew.bat assembleDebug` could not start because `java.exe` is not installed/on `PATH`.
+- Static check: Android manifest and icon XML parse; `INTERNET` is not declared.
+
+## Phase 2 — Music playback
+
+- Added MediaStore audio/video queries, a Media3 `MediaSessionService`, track transport, local LRC parsing/import, four animated visualizer styles, and an audio-effects sheet.
+- Added focused unit tests for multiple LRC timestamps and active-line selection.
+- Compile check: blocked by the same missing Java runtime; no Kotlin/Android compiler was available.
+
+## Phase 3 — Video and playlists
+
+- Added Room playlist/track persistence and long-press drag reordering, Arabic/RTL and AMOLED settings, fullscreen local video gestures, and Android PiP.
+- Compile check: attempted with `.\gradlew.bat assembleDebug`; blocked because `java.exe` is unavailable. Android SDK command-line tools were not enough to build without a JDK and installed SDK platforms.
+- Permission audit: no `INTERNET` or `SYSTEM_ALERT_WINDOW`; PiP is declared on the player activity.
+
+## 2026-12-19 — Build verification
+
+- Configured `local.properties` to use the installed Android SDK; Java 17 and Android SDK 35 were available.
+- Fixed Kotlin compile errors: stabilized the delegated artwork bitmap before smart-casting, replaced an unavailable icon reference, imported `statusBars`, and moved localized video gesture labels out of pointer callbacks.
+- `.\gradlew.bat assembleDebug --no-daemon`: **BUILD SUCCESSFUL**.
+- `.\gradlew.bat testDebugUnitTest --no-daemon`: **BUILD SUCCESSFUL**.
+- Audited both merged debug manifests; neither declares `android.permission.INTERNET` nor `android.permission.SYSTEM_ALERT_WINDOW`.
+- Verified APK metadata with `aapt`: `app\build\outputs\apk\debug\app-debug.apk` (20,604,595 bytes), package `com.pulseplay`, compile SDK 35.
