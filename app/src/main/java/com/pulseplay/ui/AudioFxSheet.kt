@@ -67,6 +67,9 @@ fun AudioFxSheet(
     var reverbEnabled by remember { mutableStateOf(false) }
     var virtualizerEnabled by remember { mutableStateOf(false) }
     var boost by remember { mutableFloatStateOf(0f) }
+    var bassIntensity by remember { mutableFloatStateOf(65f) }
+    var reverbIntensity by remember { mutableFloatStateOf(65f) }
+    var virtualizerIntensity by remember { mutableFloatStateOf(50f) }
     var selectedPreset by remember { mutableStateOf("Normal") }
     LaunchedEffect(effects, equalizerEnabled) {
         effects.setEnabled(equalizerEnabled)
@@ -91,6 +94,30 @@ fun AudioFxSheet(
                     },
                 )
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Text(
+                    tx("Reset"),
+                    color = Mint,
+                    modifier = Modifier.clickable {
+                        equalizerEnabled = true
+                        bassEnabled = false
+                        reverbEnabled = false
+                        virtualizerEnabled = false
+                        bassIntensity = 65f
+                        reverbIntensity = 65f
+                        virtualizerIntensity = 50f
+                        boost = 0f
+                        selectedPreset = "Normal"
+                        repeat(values.size) { values[it] = 0.5f }
+                        effects.setEnabled(true)
+                        effects.setPreset("Normal")
+                        effects.setBassBoost(false, 650)
+                        effects.setReverb(false, 65)
+                        effects.setVirtualizer(false, 500)
+                        effects.setLoudnessBoost(0)
+                    }.padding(8.dp),
+                )
+            }
             Spacer(Modifier.height(17.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(AudioFxController.presetNames) { preset ->
@@ -106,6 +133,17 @@ fun AudioFxSheet(
                                 equalizerEnabled = true
                                 repeat(values.size) { values[it] = 0.5f }
                             }
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        fontSize = 13.sp,
+                    )
+                }
+                item {
+                    val active = selectedPreset == "Custom"
+                    Text(
+                        tx("Custom"),
+                        color = if (active) Ink else TextPrimary,
+                        modifier = Modifier.clip(CircleShape)
+                            .background(if (active) Mint else Elevated)
                             .padding(horizontal = 14.dp, vertical = 9.dp),
                         fontSize = 13.sp,
                     )
@@ -136,19 +174,44 @@ fun AudioFxSheet(
                 }
             }
             Spacer(Modifier.height(19.dp))
-            EffectToggle(tx("Bass boost"), bassEnabled, { bassEnabled = it; effects.setBassBoost(it, 650) })
-            EffectToggle(tx("Room reverb"), reverbEnabled, { reverbEnabled = it; effects.setReverb(it) })
-            EffectToggle(tx("Virtualizer"), virtualizerEnabled, { virtualizerEnabled = it; effects.setVirtualizer(it, 500) })
+            EffectToggle(tx("Bass boost"), bassEnabled, { bassEnabled = it; effects.setBassBoost(it, (bassIntensity * 10).toInt()) }, bassIntensity, {
+                bassIntensity = it
+                effects.setBassBoost(bassEnabled, (it * 10).toInt())
+                selectedPreset = "Custom"
+            })
+            EffectToggle(tx("Room reverb"), reverbEnabled, { reverbEnabled = it; effects.setReverb(it, reverbIntensity.toInt()) }, reverbIntensity, {
+                reverbIntensity = it
+                effects.setReverb(reverbEnabled, it.toInt())
+                selectedPreset = "Custom"
+            })
+            EffectToggle(tx("Virtualizer"), virtualizerEnabled, { virtualizerEnabled = it; effects.setVirtualizer(it, (virtualizerIntensity * 10).toInt()) }, virtualizerIntensity, {
+                virtualizerIntensity = it
+                effects.setVirtualizer(virtualizerEnabled, (it * 10).toInt())
+                selectedPreset = "Custom"
+            })
             Spacer(Modifier.height(10.dp))
             Text(tx("Volume boost"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
-            Slider(
-                value = boost,
-                onValueChange = {
-                    boost = it
-                    effects.setLoudnessBoost((it * 1_000).toInt())
-                },
-                valueRange = 0f..1f,
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                ThinSlider(
+                    value = boost,
+                    onValueChange = {
+                        boost = it
+                        selectedPreset = "Custom"
+                        effects.setLoudnessBoost((it * 1_000).toInt())
+                    },
+                    modifier = Modifier.weight(1f),
+                    accent = Mint,
+                )
+                Text("${(100f + boost * 100f).toInt()}%", color = TextMuted, fontSize = 11.sp)
+            }
+            if (boost > 0.5f) {
+                Text(
+                    "⚠ 150%+",
+                    color = Color(0xFFFFB45E),
+                    modifier = Modifier.clip(CircleShape).background(Color(0x33FFB45E)).padding(horizontal = 8.dp, vertical = 4.dp),
+                    fontSize = 11.sp,
+                )
+            }
             if (errorMessage != null) {
                 Text(errorMessage!!, color = Color(0xFFFF9D8F), fontSize = 12.sp)
             }
@@ -157,14 +220,34 @@ fun AudioFxSheet(
 }
 
 @Composable
-private fun EffectToggle(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().height(48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(label, color = TextPrimary, fontSize = 14.sp)
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+private fun EffectToggle(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    intensity: Float = 0f,
+    onIntensityChange: ((Float) -> Unit)? = null,
+) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(label, color = TextPrimary, fontSize = 14.sp)
+            Switch(checked = checked, onCheckedChange = onCheckedChange)
+        }
+        if (onIntensityChange != null) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                ThinSlider(
+                    value = intensity / 100f,
+                    onValueChange = { onIntensityChange(it * 100f) },
+                    modifier = Modifier.weight(1f),
+                    accent = Mint,
+                    height = 24.dp,
+                )
+                Text("${intensity.toInt()}%", color = TextMuted, fontSize = 11.sp)
+            }
+        }
     }
 }
 

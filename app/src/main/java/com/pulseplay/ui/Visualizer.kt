@@ -95,8 +95,8 @@ fun MusicVisualizer(
                 repeat(36) { index ->
                     val angle = (2 * PI * index / 36).toFloat()
                     val level = (0.35f + 0.65f * absSin(phase * 2 + index * 0.47f)) * animated
-                    val inner = size.minDimension * 0.25f
-                    val outer = inner + size.minDimension * 0.17f * level
+                    val inner = size.minDimension * 0.43f
+                    val outer = inner + size.minDimension * 0.13f * level
                     drawLine(
                         accent.copy(alpha = 0.84f),
                         Offset(center.x + cos(angle) * inner, center.y + sin(angle) * inner),
@@ -111,7 +111,9 @@ fun MusicVisualizer(
                 val gap = 3.dp.toPx()
                 val barWidth = (size.width - gap * (bars - 1)) / bars
                 repeat(bars) { index ->
-                    val level = 0.12f + 0.78f * absSin(phase * 2.1f + index * 0.32f) * animated
+                    val mirroredIndex = kotlin.math.abs(index - (bars - 1) / 2f) / ((bars - 1) / 2f)
+                    val level = (0.12f + 0.78f * absSin(phase * 2.1f + kotlin.math.abs(index - bars / 2) * 0.32f) *
+                        (1f - mirroredIndex * 0.35f)) * animated
                     val barHeight = size.height * level
                     drawLine(
                         accent.copy(alpha = 0.88f),

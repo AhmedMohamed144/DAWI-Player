@@ -30,6 +30,12 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +43,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -92,6 +100,8 @@ import com.pulseplay.ui.theme.Mint
 import com.pulseplay.ui.theme.Surface
 import com.pulseplay.ui.theme.TextMuted
 import com.pulseplay.ui.theme.TextPrimary
+import com.pulseplay.ui.theme.PulseTheme
+import com.pulseplay.ui.theme.pulsePalette
 import kotlinx.coroutines.Dispatchers
 import java.io.IOException
 import kotlinx.coroutines.delay
@@ -115,7 +125,18 @@ fun PulsePlayApp() {
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var playlistName by remember { mutableStateOf("") }
     var playlistError by remember { mutableStateOf<String?>(null) }
-    var amoledTheme by remember { mutableStateOf(preferences.getBoolean("amoled", false)) }
+    var themeName by remember {
+        mutableStateOf(preferences.getString("theme", PulseTheme.CoverGlow.name) ?: PulseTheme.CoverGlow.name)
+    }
+    val theme = remember(themeName) {
+        PulseTheme.entries.firstOrNull { it.name == themeName } ?: PulseTheme.CoverGlow
+    }
+    var coverAccent by remember { mutableStateOf(Color(0xFF31523D)) }
+    var blurredBackdrop by remember {
+        mutableStateOf(preferences.getBoolean("blurred_backdrop", true))
+    }
+    var sleepMinutes by remember { mutableStateOf<Int?>(null) }
+    var sleepAtEnd by remember { mutableStateOf(false) }
     var arabicLanguage by remember { mutableStateOf(preferences.getBoolean("arabic", false)) }
     var addTargetPlaylistId by remember { mutableStateOf<Long?>(null) }
     var pendingPlaylistEntries by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
@@ -262,6 +283,13 @@ fun PulsePlayApp() {
             override fun onPlayerError(error: PlaybackException) {
                 controllerError = "Playback failed: ${error.message ?: "unsupported or unavailable media"}"
             }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED && sleepAtEnd) {
+                    controller?.pause()
+                    sleepAtEnd = false
+                }
+            }
         }
         controller?.addListener(playerListener)
         onDispose { controller?.removeListener(playerListener) }
@@ -274,6 +302,15 @@ fun PulsePlayApp() {
             positionMs = player?.currentPosition?.coerceAtLeast(0L) ?: 0L
             durationMs = player?.duration?.takeIf { it > 0L } ?: 0L
             delay(300L)
+        }
+    }
+
+    LaunchedEffect(sleepMinutes) {
+        val minutes = sleepMinutes
+        if (minutes != null) {
+            delay(minutes * 60_000L)
+            controller?.pause()
+            sleepMinutes = null
         }
     }
 
@@ -347,7 +384,7 @@ fun PulsePlayApp() {
     ) {
     Box(
         Modifier.fillMaxSize()
-            .background(if (amoledTheme) Color.Black else Ink)
+            .background(pulsePalette(theme, coverAccent).background)
             .windowInsetsPadding(WindowInsets.statusBars),
     ) {
         if (currentVideo != null) {
@@ -363,13 +400,50 @@ fun PulsePlayApp() {
                         positionMs = positionMs,
                         durationMs = durationMs,
                         audioSessionId = audioSessionId,
-                        amoledTheme = amoledTheme,
+                        theme = theme,
+                        coverAccent = coverAccent,
+                        blurredBackdrop = blurredBackdrop,
+                        queue = activeQueue,
                         lyrics = lyrics,
                         onClose = { fullPlayer = false },
+                        onAccent = { coverAccent = it },
+                        onBlurBackdrop = {
+                            blurredBackdrop = it
+                            preferences.edit().putBoolean("blurred_backdrop", it).apply()
+                        },
+                        onTheme = {
+                            themeName = it.name
+                            preferences.edit().putString("theme", it.name).apply()
+                        },
                         onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
                         onPrevious = { controller?.seekToPreviousMediaItem() },
                         onNext = { controller?.seekToNextMediaItem() },
                         onSeek = { controller?.seekTo(it) },
+                        onShuffle = { controller?.shuffleModeEnabled = !controller!!.shuffleModeEnabled },
+                        onRepeat = { repeatMode ->
+                            controller?.repeatMode = when (repeatMode) {
+                                0 -> Player.REPEAT_MODE_OFF
+                                1 -> Player.REPEAT_MODE_ALL
+                                else -> Player.REPEAT_MODE_ONE
+                            }
+                        },
+                        onSpeed = { speed -> controller?.setPlaybackSpeed(speed) },
+                        onSleep = { minutes ->
+                            sleepAtEnd = minutes == null
+                            sleepMinutes = minutes
+                        },
+                        onQueueJump = { index -> controller?.seekToDefaultPosition(index) },
+                        onQueueReorder = { reordered ->
+                            activeQueue = reordered
+                            val startIndex = controller?.currentMediaItemIndex ?: 0
+                            val items = reordered.map {
+                                MediaItem.Builder().setMediaId(it.id.toString()).setUri(it.uri)
+                                    .setMediaMetadata(MediaMetadata.Builder().setTitle(it.title).setArtist(it.artist).build()).build()
+                            }
+                            if (items.isNotEmpty()) {
+                                controller?.setMediaItems(items, startIndex.coerceIn(0, items.lastIndex), positionMs)
+                            }
+                        },
                         onLoadLyrics = {
                             lyricsPicker.launch(arrayOf("text/plain", "application/octet-stream"))
                         },
@@ -470,11 +544,16 @@ fun PulsePlayApp() {
                         MiniPlayer(
                             entry = currentEntry,
                             playing = isPlaying,
-                            amoledTheme = amoledTheme,
+                            positionMs = positionMs,
+                            durationMs = durationMs,
+                            theme = theme,
+                            coverAccent = coverAccent,
                             onOpen = { fullPlayer = true },
                             onPlayPause = {
                                 controller?.let { if (it.isPlaying) it.pause() else it.play() }
                             },
+                            onNext = { controller?.seekToNextMediaItem() },
+                            onSwipeTrack = { forward -> if (forward) controller?.seekToNextMediaItem() else controller?.seekToPreviousMediaItem() },
                         )
                     }
                 }
@@ -490,22 +569,48 @@ fun PulsePlayApp() {
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp)) {
                 Text(tx("Settings"), color = TextPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(15.dp))
+                Text(tx("Theme gallery"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(10.dp))
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier.fillMaxWidth().height(260.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(PulseTheme.entries) { option ->
+                        val palette = pulsePalette(option, if (option == PulseTheme.CoverGlow) coverAccent else null)
+                        val selected = option == theme
+                        Column(
+                            Modifier
+                                .height(72.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(pulsePalette(option, coverAccent).background)
+                                .clickable {
+                                    themeName = option.name
+                                    preferences.edit().putString("theme", option.name).apply()
+                                }
+                                .padding(10.dp),
+                        ) {
+                            Text(tx(option.title), color = if (palette.isLight) Color(0xFF202428) else TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.weight(1f))
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Box(Modifier.size(18.dp).clip(CircleShape).background(palette.primary))
+                                Box(Modifier.size(18.dp).clip(CircleShape).background(palette.secondary))
+                            }
+                            if (selected) Text("✓", color = palette.primary, fontSize = 12.sp)
+                        }
+                    }
+                }
                 Row(
                     Modifier.fillMaxWidth().height(56.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Column {
-                        Text(tx("AMOLED black"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                        Text(tx("Pure black background with a mint accent"), color = TextMuted, fontSize = 12.sp)
-                    }
-                    Switch(
-                        checked = amoledTheme,
-                        onCheckedChange = {
-                            amoledTheme = it
-                            preferences.edit().putBoolean("amoled", it).apply()
-                        },
-                    )
+                    Text(tx("Blurred artwork backdrop"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Switch(checked = blurredBackdrop, onCheckedChange = {
+                        blurredBackdrop = it
+                        preferences.edit().putBoolean("blurred_backdrop", it).apply()
+                    })
                 }
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 14.dp),
@@ -584,44 +689,67 @@ fun PulsePlayApp() {
 private fun MiniPlayer(
     entry: MediaEntry?,
     playing: Boolean,
-    amoledTheme: Boolean,
+    positionMs: Long,
+    durationMs: Long,
+    theme: PulseTheme,
+    coverAccent: Color,
     onOpen: () -> Unit,
     onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onSwipeTrack: (Boolean) -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth()
+    val palette = pulsePalette(theme, coverAccent)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .clip(RoundedCornerShape(23.dp))
-            .background(
-                Brush.linearGradient(
-                    if (amoledTheme) listOf(Color(0xFF080A08), Color.Black)
-                    else listOf(Color(0xFF24352A), Color(0xFF17231C)),
-                ),
-            )
-            .clickable(onClick = onOpen)
-            .padding(horizontal = 13.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .background(palette.surface)
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures { _, dragAmount ->
+                    if (kotlin.math.abs(dragAmount) > 55f) onSwipeTrack(dragAmount < 0f)
+                }
+            }
+            .pointerInput(Unit) {
+                detectVerticalDragGestures { _, dragAmount ->
+                    if (dragAmount < -55f) onOpen()
+                }
+            }
+            .clickable(onClick = onOpen),
     ) {
-        Box(
-            Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(Elevated),
-        ) { Artwork(entry, Modifier.fillMaxSize()) }
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(
-                entry?.title ?: tx("Nothing playing yet"),
-                color = TextPrimary,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(entry?.artist ?: tx("Choose a local track"), color = TextMuted, fontSize = 12.sp)
-        }
-        IconButton(onClick = onPlayPause) {
-            Icon(
-                if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = if (playing) "Pause" else "Play",
-                tint = TextPrimary,
-            )
+        Column {
+            androidx.compose.foundation.Canvas(
+                modifier = Modifier.fillMaxWidth().height(2.dp),
+            ) {
+                val progress = (positionMs.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
+                drawRoundRect(palette.primary.copy(alpha = 0.92f), size = androidx.compose.ui.geometry.Size(size.width * progress, size.height))
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(Elevated)) {
+                    Artwork(entry, Modifier.fillMaxSize())
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(
+                        entry?.title ?: tx("Nothing playing yet"),
+                        color = TextPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(entry?.artist ?: tx("Choose a local track"), color = TextMuted, fontSize = 12.sp)
+                }
+                IconButton(onClick = onPlayPause) {
+                    Icon(if (playing) androidx.compose.material.icons.Icons.Rounded.Pause else androidx.compose.material.icons.Icons.Rounded.PlayArrow,
+                        contentDescription = if (playing) "Pause" else "Play", tint = palette.primary)
+                }
+                IconButton(onClick = onNext) {
+                    Icon(Icons.Rounded.SkipNext, contentDescription = tx("Next track"), tint = TextPrimary)
+                }
+            }
         }
     }
 }

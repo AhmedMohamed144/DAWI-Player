@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.pulseplay.ui
 
 import androidx.compose.animation.AnimatedContent
@@ -25,12 +27,25 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
@@ -40,6 +55,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -59,13 +77,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.pulseplay.library.MediaEntry
 import com.pulseplay.playback.LrcLyrics
 import com.pulseplay.playback.LyricLine
 import com.pulseplay.ui.theme.Ink
 import com.pulseplay.ui.theme.Mint
 import com.pulseplay.ui.theme.TextMuted
 import com.pulseplay.ui.theme.TextPrimary
+import com.pulseplay.ui.theme.PulseTheme
+import com.pulseplay.ui.theme.PulsePalette
+import com.pulseplay.ui.theme.pulsePalette
+import com.pulseplay.library.MediaEntry
 
 @Composable
 fun NowPlayingScreen(
@@ -74,13 +95,25 @@ fun NowPlayingScreen(
     positionMs: Long,
     durationMs: Long,
     audioSessionId: Int,
-    amoledTheme: Boolean = false,
+    theme: PulseTheme = PulseTheme.CoverGlow,
+    coverAccent: Color = Color(0xFF31523D),
+    blurredBackdrop: Boolean = true,
+    queue: List<MediaEntry> = emptyList(),
     lyrics: List<LyricLine>,
     onClose: () -> Unit,
+    onAccent: (Color) -> Unit = {},
+    onBlurBackdrop: (Boolean) -> Unit = {},
+    onTheme: (PulseTheme) -> Unit = {},
     onPlayPause: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onSeek: (Long) -> Unit,
+    onShuffle: () -> Unit = {},
+    onRepeat: (Int) -> Unit = {},
+    onSpeed: (Float) -> Unit = {},
+    onSleep: (Int?) -> Unit = {},
+    onQueueJump: (Int) -> Unit = {},
+    onQueueReorder: (List<MediaEntry>) -> Unit = {},
     onLoadLyrics: () -> Unit,
 ) {
     var showLyrics by remember { mutableStateOf(false) }
@@ -88,9 +121,16 @@ fun NowPlayingScreen(
     var skipPulse by remember { mutableStateOf(false) }
     var visualizerStyle by remember { mutableStateOf(VisualizerStyle.GlowRing) }
     var showEffects by remember { mutableStateOf(false) }
-    var coverAccent by remember(entry?.id) { mutableStateOf(Color(0xFF31523D)) }
+    var showThemeGallery by remember { mutableStateOf(false) }
+    var showQueue by remember { mutableStateOf(false) }
+    var showSleep by remember { mutableStateOf(false) }
+    var shuffleEnabled by remember { mutableStateOf(false) }
+    var repeatMode by remember { mutableStateOf(0) }
+    var speed by remember { mutableFloatStateOf(1f) }
+    var sampledAccent by remember(entry?.id) { mutableStateOf(coverAccent) }
+    val palette = pulsePalette(theme, sampledAccent)
     val backdrop by animateColorAsState(
-        targetValue = coverAccent.copy(alpha = 0.3f),
+        targetValue = palette.secondary.copy(alpha = 0.42f),
         label = "cover matched background",
     )
     val playRotation by animateFloatAsState(
@@ -117,15 +157,16 @@ fun NowPlayingScreen(
 
     Box(
         Modifier.fillMaxSize().background(
-            Brush.verticalGradient(
-                listOf(
-                    if (amoledTheme) Color.Black else backdrop,
-                    if (amoledTheme) Color.Black else Color(0xFF141E17),
-                    Color.Black,
-                ),
-            ),
+            Brush.verticalGradient(listOf(palette.background, backdrop, palette.background))
         ),
     ) {
+        if (blurredBackdrop) {
+            Artwork(
+                entry = entry,
+                modifier = Modifier.fillMaxSize().blur(32.dp),
+            )
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)))
+        }
         Column(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -138,14 +179,35 @@ fun NowPlayingScreen(
                 IconButton(onClick = onClose) {
                     Icon(Icons.Rounded.ArrowBack, contentDescription = tx("Back to library"), tint = TextPrimary)
                 }
-                Text(
-                    tx(if (showLyrics) "SYNCED LYRICS" else "NOW PLAYING"),
-                    color = TextMuted,
-                    fontSize = 11.sp,
-                    letterSpacing = 1.8.sp,
-                )
-                IconButton(onClick = { visualizerStyle = VisualizerStyle.values()[(visualizerStyle.ordinal + 1) % VisualizerStyle.values().size] }) {
-                    Icon(Icons.Rounded.GraphicEq, contentDescription = tx("Change visualizer style"), tint = Mint)
+                Row(
+                    Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.18f)).padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        tx("Player"),
+                        color = if (!showLyrics) palette.primary else TextMuted,
+                        modifier = Modifier.clickable { showLyrics = false }.padding(horizontal = 10.dp, vertical = 7.dp),
+                        fontSize = 12.sp,
+                        fontWeight = if (!showLyrics) FontWeight.Bold else FontWeight.Medium,
+                    )
+                    Text("|", color = TextMuted, fontSize = 11.sp)
+                    Text(
+                        tx("Lyrics"),
+                        color = if (showLyrics) palette.primary else TextMuted,
+                        modifier = Modifier.clickable { showLyrics = true }.padding(horizontal = 10.dp, vertical = 7.dp),
+                        fontSize = 12.sp,
+                        fontWeight = if (showLyrics) FontWeight.Bold else FontWeight.Medium,
+                    )
+                }
+                Row {
+                    IconButton(onClick = { showThemeGallery = true }) {
+                        Icon(Icons.Rounded.Palette, contentDescription = tx("Theme gallery"), tint = palette.primary)
+                    }
+                    IconButton(onClick = {
+                        visualizerStyle = VisualizerStyle.entries[(visualizerStyle.ordinal + 1) % VisualizerStyle.entries.size]
+                    }) {
+                        Icon(Icons.Rounded.GraphicEq, contentDescription = tx("Change visualizer style"), tint = palette.primary)
+                    }
                 }
             }
             Box(
@@ -181,8 +243,11 @@ fun NowPlayingScreen(
                             Box(Modifier.fillMaxWidth(0.82f).aspectRatio(1f)) {
                                 Artwork(
                                     entry = entry,
-                                    modifier = Modifier.fillMaxSize(),
-                                    onAccent = { coverAccent = it },
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                    onAccent = {
+                                        sampledAccent = it
+                                        onAccent(it)
+                                    },
                                 )
                                 if (visualizerStyle == VisualizerStyle.GlowRing) {
                                     MusicVisualizer(
@@ -264,15 +329,11 @@ fun NowPlayingScreen(
                     )
                 }
             }
-            Slider(
+            ThinSlider(
                 value = (positionMs.toFloat() / maxDuration).coerceIn(0f, 1f),
                 onValueChange = { onSeek((it * maxDuration).toLong()) },
-                colors = SliderDefaults.colors(
-                    thumbColor = Mint,
-                    activeTrackColor = Mint,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.16f),
-                ),
                 modifier = Modifier.fillMaxWidth(),
+                accent = palette.primary,
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(formatTime(positionMs), color = TextMuted, fontSize = 11.sp)
@@ -284,6 +345,9 @@ fun NowPlayingScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
+                IconButton(onClick = { shuffleEnabled = !shuffleEnabled; onShuffle() }) {
+                    Icon(Icons.Rounded.Shuffle, contentDescription = tx("Shuffle"), tint = if (shuffleEnabled) palette.primary else TextMuted)
+                }
                 IconButton(onClick = { skipPulse = !skipPulse; onPrevious() }) {
                     Icon(
                         Icons.Rounded.SkipPrevious,
@@ -313,21 +377,132 @@ fun NowPlayingScreen(
                         modifier = Modifier.size(34.dp).graphicsLayer(rotationZ = skipRotation),
                     )
                 }
+                IconButton(onClick = {
+                    repeatMode = (repeatMode + 1) % 3
+                    onRepeat(repeatMode)
+                }) {
+                    Icon(
+                        if (repeatMode == 2) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                        contentDescription = tx(if (repeatMode == 0) "Repeat off" else if (repeatMode == 1) "Repeat all" else "Repeat one"),
+                        tint = if (repeatMode == 0) TextMuted else palette.primary,
+                    )
+                }
             }
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 13.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(tx("Sound studio"), color = Mint, modifier = Modifier.clickable { showEffects = true }.padding(8.dp))
-                Text(
-                    tx(if (showLyrics) "Show player" else "Lyrics"),
-                    color = TextPrimary,
-                    modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.08f))
-                        .clickable { showLyrics = !showLyrics }
-                        .padding(horizontal = 19.dp, vertical = 10.dp),
-                )
-                Icon(Icons.Rounded.MoreHoriz, contentDescription = "More", tint = TextMuted)
+                listOf(
+                    "Sound studio" to { showEffects = true },
+                    "Lyrics" to { showLyrics = !showLyrics },
+                    "Speed" to {
+                        speed = if (speed >= 2f) 0.5f else (speed + 0.25f).coerceAtMost(2f)
+                        onSpeed(speed)
+                    },
+                    "Sleep timer" to { showSleep = true },
+                    "Queue" to { showQueue = true },
+                ).forEach { (label, action) ->
+                    val shown = if (label == "Speed") "${tx(label)} ${String.format(java.util.Locale.US, "%.2f", speed).trimEnd('0').trimEnd('.')}x"
+                    else tx(label)
+                    Text(
+                        shown,
+                        color = if (label == "Sound studio") palette.primary else TextPrimary,
+                        fontSize = 11.sp,
+                        modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.06f))
+                            .clickable(onClick = action).padding(horizontal = 8.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    if (showThemeGallery) {
+        ModalBottomSheet(onDismissRequest = { showThemeGallery = false }, containerColor = palette.background) {
+            Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                Text(tx("Theme gallery"), color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(12.dp))
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier.fillMaxWidth().height(340.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(PulseTheme.entries) { option ->
+                        val optionPalette = pulsePalette(option, if (option == PulseTheme.CoverGlow) sampledAccent else null)
+                        Column(
+                            Modifier.height(78.dp).clip(RoundedCornerShape(16.dp))
+                                .background(optionPalette.background)
+                                .clickable {
+                                    onTheme(option)
+                                    showThemeGallery = false
+                                }.padding(10.dp),
+                        ) {
+                            Text(tx(option.title), color = if (optionPalette.isLight) Color(0xFF202428) else TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.weight(1f))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(Modifier.size(20.dp).clip(CircleShape).background(optionPalette.primary))
+                                Box(Modifier.size(20.dp).clip(CircleShape).background(optionPalette.secondary))
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(tx("Blurred artwork backdrop"), color = TextPrimary)
+                    Switch(checked = blurredBackdrop, onCheckedChange = onBlurBackdrop)
+                }
+            }
+        }
+    }
+
+    if (showSleep) {
+        ModalBottomSheet(onDismissRequest = { showSleep = false }, containerColor = palette.background) {
+            Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                Text(tx("Sleep timer"), color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+                listOf(15, 30, 45, 60).forEach { minutes ->
+                    Text("${minutes}m", color = TextPrimary, modifier = Modifier.fillMaxWidth().clickable {
+                        onSleep(minutes); showSleep = false
+                    }.padding(vertical = 12.dp))
+                }
+                Text(tx("End of track"), color = TextPrimary, modifier = Modifier.fillMaxWidth().clickable {
+                    onSleep(null); showSleep = false
+                }.padding(vertical = 12.dp))
+            }
+        }
+    }
+
+    if (showQueue) {
+        ModalBottomSheet(onDismissRequest = { showQueue = false }, containerColor = palette.background) {
+            Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                Text(tx("Queue"), color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                LazyColumn(Modifier.fillMaxWidth().height(360.dp)) {
+                    itemsIndexed(queue) { index, item ->
+                        Row(Modifier.fillMaxWidth().clickable { onQueueJump(index); showQueue = false }.padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(item.title, color = TextPrimary, maxLines = 1)
+                                Text(item.artist, color = TextMuted, fontSize = 12.sp)
+                            }
+                            Text("↑", color = TextMuted, modifier = Modifier.clickable {
+                                if (index > 0) {
+                                    val reordered = queue.toMutableList()
+                                    val moved = reordered.removeAt(index)
+                                    reordered.add(index - 1, moved)
+                                    onQueueReorder(reordered)
+                                }
+                            }.padding(8.dp))
+                            Text("↓", color = TextMuted, modifier = Modifier.clickable {
+                                if (index < queue.lastIndex) {
+                                    val reordered = queue.toMutableList()
+                                    val moved = reordered.removeAt(index)
+                                    reordered.add(index + 1, moved)
+                                    onQueueReorder(reordered)
+                                }
+                            }.padding(8.dp))
+                        }
+                    }
+                }
             }
         }
     }

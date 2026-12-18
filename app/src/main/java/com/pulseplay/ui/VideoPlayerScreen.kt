@@ -10,6 +10,7 @@ import android.util.Rational
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +30,10 @@ import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
@@ -39,6 +44,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -80,6 +86,9 @@ fun VideoPlayerScreen(
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var gestureLabel by remember { mutableStateOf<String?>(null) }
+    var locked by remember { mutableStateOf(false) }
+    var aspectMode by remember { mutableStateOf("Fit") }
+    var playbackSpeed by remember { mutableFloatStateOf(1f) }
     val originalOrientation = remember(activity) { activity?.requestedOrientation }
     val brightnessText = tx("Brightness")
     val volumeText = tx("Volume")
@@ -118,7 +127,7 @@ fun VideoPlayerScreen(
             position = player.currentPosition.coerceAtLeast(0L)
             duration = player.duration.takeIf { it > 0L } ?: 0L
             if (controlsVisible && playing) {
-                delay(3_500L)
+                delay(3_000L)
                 controlsVisible = false
             } else {
                 delay(300L)
@@ -139,18 +148,30 @@ fun VideoPlayerScreen(
                 PlayerView(viewContext).apply {
                     useController = false
                     this.player = player
-                    resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    resizeMode = when (aspectMode) {
+                        "Fill" -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        "Stretch" -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
+                        else -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    }
                     keepScreenOn = true
                 }
             },
             modifier = Modifier.fillMaxSize(),
-            update = { it.player = player },
+            update = {
+                it.player = player
+                it.resizeMode = when (aspectMode) {
+                    "Fill" -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    "Stretch" -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
+                    else -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                }
+            },
         )
         Box(
             Modifier.fillMaxSize().pointerInput(player) {
                 detectTapGestures(
-                    onTap = { controlsVisible = !controlsVisible },
+                    onTap = { if (!locked) controlsVisible = !controlsVisible },
                     onDoubleTap = { point ->
+                        if (locked) return@detectTapGestures
                         val seekBy = if (point.x < size.width / 2f) -10_000L else 10_000L
                         player.seekTo((player.currentPosition + seekBy).coerceIn(0L, player.duration.coerceAtLeast(0L)))
                         gestureLabel = if (seekBy < 0) "−10 sec" else "+10 sec"
@@ -244,18 +265,47 @@ fun VideoPlayerScreen(
                     }
                 }
                 Column {
-                    Slider(
+                    ThinSlider(
                         value = (position.toFloat() / duration.coerceAtLeast(1L)).coerceIn(0f, 1f),
                         onValueChange = { player.seekTo((it * duration).toLong()) },
-                        colors = SliderDefaults.colors(
-                            thumbColor = Mint,
-                            activeTrackColor = Mint,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.3f),
-                        ),
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(formatVideoTime(position), color = TextPrimary, fontSize = 12.sp)
                         Text(formatVideoTime(duration), color = TextPrimary, fontSize = 12.sp)
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        IconButton(onClick = { locked = !locked }) {
+                            Icon(Icons.Rounded.Lock, contentDescription = tx("Screen lock"), tint = if (locked) Mint else TextPrimary)
+                        }
+                        Text(
+                            "${tx("Aspect ratio")}: ${tx(aspectMode)}",
+                            color = TextPrimary,
+                            modifier = Modifier.clickable {
+                                aspectMode = when (aspectMode) { "Fit" -> "Fill"; "Fill" -> "Stretch"; else -> "Fit" }
+                            }.padding(8.dp),
+                            fontSize = 12.sp,
+                        )
+                        Text(
+                            "${tx("Speed")} ${String.format(java.util.Locale.US, "%.2fx", playbackSpeed)}",
+                            color = TextPrimary,
+                            modifier = Modifier.clickable {
+                                playbackSpeed = if (playbackSpeed >= 2f) 0.5f else (playbackSpeed + 0.25f).coerceAtMost(2f)
+                                player.setPlaybackSpeed(playbackSpeed)
+                            }.padding(8.dp),
+                            fontSize = 12.sp,
+                        )
+                        IconButton(onClick = {
+                            val activityInfo = activity ?: return@IconButton
+                            activityInfo.requestedOrientation =
+                                if (activityInfo.requestedOrientation == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT)
+                                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                        }) {
+                            Icon(Icons.Rounded.ScreenRotation, contentDescription = tx("Rotate"), tint = TextPrimary)
+                        }
                     }
                 }
             }

@@ -33,3 +33,14 @@
 - `.\gradlew.bat testDebugUnitTest --no-daemon`: **BUILD SUCCESSFUL**.
 - Audited both merged debug manifests; neither declares `android.permission.INTERNET` nor `android.permission.SYSTEM_ALERT_WINDOW`.
 - Verified APK metadata with `aapt`: `app\build\outputs\apk\debug\app-debug.apk` (20,604,595 bytes), package `com.pulseplay`, compile SDK 35.
+
+## 2026-12-19 — Polish Pass 2
+
+- Added 11-theme persisted theme engine, Cover Glow palette sampling, artwork backdrops, and quick/theme gallery controls.
+- Upgraded Now Playing visuals and transport, custom thin sliders, complete utility row, queue, sleep timer, and mini-player gestures/progress.
+- Expanded Sound Studio FX toggles/intensity/reset behavior and safely mapped equalizer bands.
+- Upgraded video controls with thin scrubbing, lock, aspect, speed, and rotation while retaining PiP and gestures.
+- `.\gradlew.bat assembleDebug --no-daemon`: **BUILD SUCCESSFUL**.
+- `.\gradlew.bat testDebugUnitTest --no-daemon`: **BUILD SUCCESSFUL**.
+- Merged manifest audit: neither `android.permission.INTERNET` nor `android.permission.SYSTEM_ALERT_WINDOW` is present.
+- APK: `app\build\outputs\apk\debug\app-debug.apk`, 20,897,082 bytes.

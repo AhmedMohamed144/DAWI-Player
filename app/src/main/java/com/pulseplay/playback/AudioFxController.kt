@@ -57,9 +57,13 @@ class AudioFxController(
         }
     }
 
-    fun setReverb(enabled: Boolean) = safely("Reverb") {
+    fun setReverb(enabled: Boolean, strength: Int = 650) = safely("Reverb") {
         reverb?.apply {
-            preset = PresetReverb.PRESET_LARGEHALL
+            preset = when (strength.coerceIn(0, 100)) {
+                in 0..33 -> PresetReverb.PRESET_SMALLROOM
+                in 34..66 -> PresetReverb.PRESET_MEDIUMROOM
+                else -> PresetReverb.PRESET_LARGEHALL
+            }
             this.enabled = enabled
         }
     }
