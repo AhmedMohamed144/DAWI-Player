@@ -212,6 +212,68 @@ private fun saveProfileAvatar(context: android.content.Context, uri: Uri): Strin
     return file.absolutePath
 }
 
+private data class ReleaseCheckResult(val message: String, val url: String? = null)
+
+private fun requestLatestGithubRelease(): ReleaseCheckResult {
+    val connection = java.net.URL(
+        "https://api.github.com/repos/AhmedMohamed144/DAWI-Player/releases/latest",
+    ).openConnection() as java.net.HttpURLConnection
+    connection.connectTimeout = 7_000
+    connection.readTimeout = 7_000
+    connection.setRequestProperty("Accept", "application/vnd.github+json")
+    connection.setRequestProperty("User-Agent", "DAWI-Android")
+    try {
+        return when (val status = connection.responseCode) {
+            200 -> {
+                val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val release = org.json.JSONObject(body)
+                val tag = release.optString("tag_name").trim().take(48)
+                if (tag.isBlank()) {
+                    ReleaseCheckResult("GitHub returned a release without a version tag.")
+                } else {
+                    val url = release.optString("html_url")
+                    val parsedUrl = android.net.Uri.parse(url)
+                    val safeUrl = url.takeIf {
+                        parsedUrl.scheme == "https" &&
+                            parsedUrl.host == "github.com" &&
+                            parsedUrl.path?.startsWith("/AhmedMohamed144/DAWI-Player/releases/") == true
+                    }
+                    val comparison = compareReleaseVersions(tag, com.pulseplay.BuildConfig.VERSION_NAME)
+                    val message = when {
+                        comparison == null -> "Latest public release: $tag"
+                        comparison > 0 -> "Update available: $tag"
+                        comparison == 0 -> "DAWI is up to date ($tag)."
+                        else -> "Installed version is newer than the latest public release ($tag)."
+                    }
+                    ReleaseCheckResult(message, safeUrl)
+                }
+            }
+            403 -> ReleaseCheckResult("GitHub could not provide a public release (HTTP 403).")
+            404 -> ReleaseCheckResult("No public release is available.")
+            else -> ReleaseCheckResult("GitHub could not check releases (HTTP $status).")
+        }
+    } finally {
+        connection.disconnect()
+    }
+}
+
+private fun compareReleaseVersions(releaseTag: String, installedVersion: String): Int? {
+    fun parts(value: String): List<Long>? {
+        val version = value.removePrefix("v").removePrefix("V").substringBefore('-')
+        val pieces = version.split('.')
+        if (pieces.isEmpty() || pieces.any { it.isEmpty() || it.any { digit -> !digit.isDigit() } }) return null
+        return pieces.map { it.toLongOrNull() ?: return null }
+    }
+
+    val release = parts(releaseTag) ?: return null
+    val installed = parts(installedVersion) ?: return null
+    for (index in 0 until maxOf(release.size, installed.size)) {
+        val comparison = release.getOrElse(index) { 0L }.compareTo(installed.getOrElse(index) { 0L })
+        if (comparison != 0) return comparison
+    }
+    return 0
+}
+
 @Composable
 fun PulsePlayApp(
     deepLink: DeepLinkRequest? = null,
@@ -228,7 +290,12 @@ fun PulsePlayApp(
     var fullPlayer by remember { mutableStateOf(false) }
     var currentVideo by remember { mutableStateOf<MediaEntry?>(null) }
     var showSettings by remember { mutableStateOf(false) }
-    var homeBannerDismissed by remember { mutableStateOf(false) }
+    var homeBannerDismissed by remember {
+        mutableStateOf(preferences.getBoolean("home_banner_dismissed", false))
+    }
+    var updateStatus by remember { mutableStateOf<String?>(null) }
+    var latestReleaseUrl by remember { mutableStateOf<String?>(null) }
+    var checkingUpdates by remember { mutableStateOf(false) }
     var settingsSection by remember { mutableStateOf<SettingsSection?>(null) }
     var showStats by remember { mutableStateOf(false) }
     var showMemories by remember { mutableStateOf(false) }
@@ -281,11 +348,34 @@ fun PulsePlayApp(
     var reminderFrequency by remember { mutableStateOf(preferences.getString("reminder_frequency", "off") ?: "off") }
     var arabicLanguage by remember { mutableStateOf(preferences.getBoolean("arabic", false)) }
     var chessTestMode by remember { mutableStateOf(preferences.getBoolean("chess_test_mode", false)) }
-    var chessRankIndex by remember { mutableIntStateOf(preferences.getInt("chess_rank_index", 0).coerceIn(0, 5)) }
+    val legacyChessRanks = remember { listOf("Pawn", "Knight", "Bishop", "Rook", "Queen", "King") }
+    val chessRanks = remember { listOf("Pawn", "Bishop", "Knight", "Rook", "Queen", "King") }
+    val chessRankOrderVersion = remember { preferences.getInt("chess_rank_order_version", 0) }
+    var chessRankIndex by remember {
+        val savedIndex = preferences.getInt("chess_rank_index", 0).coerceIn(0, legacyChessRanks.lastIndex)
+        val migratedIndex = if (chessRankOrderVersion < 2) {
+            chessRanks.indexOf(legacyChessRanks[savedIndex])
+        } else savedIndex
+        mutableIntStateOf(migratedIndex.coerceIn(0, chessRanks.lastIndex))
+    }
+    var visualizerStyle by remember {
+        mutableStateOf(
+            VisualizerStyle.entries.firstOrNull {
+                it.name == preferences.getString("visualizer_style", VisualizerStyle.GlowRing.name)
+            } ?: VisualizerStyle.GlowRing,
+        )
+    }
     var showChessCelebration by remember { mutableStateOf(false) }
     var promotionCelebration by remember { mutableStateOf(false) }
     var supportRankPending by remember { mutableStateOf(false) }
-    val chessRanks = remember { listOf("Pawn", "Knight", "Bishop", "Rook", "Queen", "King") }
+    LaunchedEffect(chessRankOrderVersion) {
+        if (chessRankOrderVersion < 2) {
+            preferences.edit()
+                .putInt("chess_rank_index", chessRankIndex)
+                .putInt("chess_rank_order_version", 2)
+                .apply()
+        }
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     val shouldAdvanceRank by rememberUpdatedState(supportRankPending && chessTestMode)
     DisposableEffect(lifecycleOwner) {
@@ -330,6 +420,9 @@ fun PulsePlayApp(
     var lyricsFetchProgress by remember { mutableStateOf<Float?>(null) }
     var lyricsFetchJob by remember { mutableStateOf<Job?>(null) }
     var minAudioSeconds by remember { mutableStateOf(preferences.getInt("min_audio_seconds", 30)) }
+    var hiddenCategories by remember {
+        mutableStateOf(preferences.getStringSet("hidden_categories", emptySet())?.toSet().orEmpty())
+    }
     var excludeWhatsApp by remember { mutableStateOf(preferences.getBoolean("exclude_whatsapp", true)) }
     var excludeTelegram by remember { mutableStateOf(preferences.getBoolean("exclude_telegram", false)) }
     var hideWhatsAppVideos by remember { mutableStateOf(preferences.getBoolean("hide_whatsapp_videos", true)) }
@@ -507,7 +600,6 @@ fun PulsePlayApp(
         )
     }
     val currentCategory = currentResolvedEntry?.let { mediaCategories[it.id] } ?: SmartCategory.MUSIC
-    LaunchedEffect(currentEntry?.mediaKey) { homeBannerDismissed = false }
     LaunchedEffect(currentResolvedEntry?.id, theme, themeMode, isLightMode, coverAccent, isPlaying, currentFavorite) {
         val entry = currentResolvedEntry
         WidgetStateStore.updateFromApp(
@@ -1546,6 +1638,11 @@ fun PulsePlayApp(
                     hiddenFolders = hiddenFolders,
                     overriddenFolders = overriddenFolders,
                     visibleTrackCount = songs.size,
+                    hiddenCategories = hiddenCategories,
+                    visualizerStyle = visualizerStyle,
+                    updateStatus = updateStatus,
+                    releaseUrl = latestReleaseUrl,
+                    checkingUpdates = checkingUpdates,
                     statsSummary = listeningSummaryLabel(
                         allTrackStats.sumOf { it.totalListenedMs },
                         allTrackStats.sumOf { it.playCount },
@@ -1598,6 +1695,36 @@ fun PulsePlayApp(
                     onMinAudioSecondsChange = {
                         minAudioSeconds = it
                         preferences.edit().putInt("min_audio_seconds", it).apply()
+                    },
+                    onCategoryVisibilityChange = { category, visible ->
+                        hiddenCategories = if (visible) hiddenCategories - category.name else hiddenCategories + category.name
+                        preferences.edit().putStringSet("hidden_categories", hiddenCategories).apply()
+                    },
+                    onVisualizerStyleChange = { style ->
+                        visualizerStyle = style
+                        preferences.edit().putString("visualizer_style", style.name).apply()
+                    },
+                    onCheckUpdates = {
+                        if (strictOffline) {
+                            updateStatus = "Disabled by Strict Offline Mode."
+                        } else {
+                            checkingUpdates = true
+                            updateStatus = null
+                            latestReleaseUrl = null
+                            scope.launch {
+                                try {
+                                    val result = withContext(Dispatchers.IO) { requestLatestGithubRelease() }
+                                    updateStatus = result.message
+                                    latestReleaseUrl = result.url
+                                } catch (error: IOException) {
+                                    updateStatus = "Could not reach GitHub. Check your connection."
+                                } catch (error: org.json.JSONException) {
+                                    updateStatus = "GitHub returned invalid release data."
+                                } finally {
+                                    checkingUpdates = false
+                                }
+                            }
+                        }
                     },
                     onExcludeWhatsAppChange = {
                         excludeWhatsApp = it
@@ -1750,6 +1877,7 @@ fun PulsePlayApp(
                             queue = activeQueue,
                             isFavorite = currentFavorite,
                             category = currentCategory,
+                            visualizerStyle = visualizerStyle,
                             abLoopStartMs = currentBookmark?.abLoopStartMs,
                             abLoopEndMs = currentBookmark?.abLoopEndMs,
                             speed = playbackSpeed,
@@ -1770,6 +1898,10 @@ fun PulsePlayApp(
                                 preferences.edit().putBoolean("blurred_backdrop", it).apply()
                             },
                             onTheme = ::updateTheme,
+                            onVisualizerStyleChange = { style ->
+                                visualizerStyle = style
+                                preferences.edit().putString("visualizer_style", style.name).apply()
+                            },
                             onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
                             onPrevious = { controller?.seekToPreviousMediaItem() },
                             onNext = { controller?.seekToNextMediaItem() },
@@ -2015,7 +2147,10 @@ fun PulsePlayApp(
                                             else -> scanGeneration++
                                         }
                                     },
-                                    onDismiss = { homeBannerDismissed = true },
+                                    onDismiss = {
+                                        homeBannerDismissed = true
+                                        preferences.edit().putBoolean("home_banner_dismissed", true).apply()
+                                    },
                                 ),
                             )
                         }
@@ -2117,7 +2252,9 @@ fun PulsePlayApp(
                                 modifier = Modifier.weight(1f),
                                 state = LibraryScreenState(
                                     tab = selectedTab,
-                                    songs = songs,
+                                    songs = songs.filter { entry ->
+                                        mediaCategories[entry.id]?.name !in hiddenCategories
+                                    },
                                     videos = videos,
                                     query = searchQuery,
                                     hasPermission = permissionGranted,

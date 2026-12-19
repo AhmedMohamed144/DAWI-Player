@@ -62,6 +62,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -94,19 +95,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.pulseplay.ui.theme.Elevated
 import com.pulseplay.ui.theme.Ink
 import com.pulseplay.ui.theme.PulsePalette
 import com.pulseplay.ui.theme.PulseTheme
-import com.pulseplay.ui.theme.Surface
-import com.pulseplay.ui.theme.TextMuted
-import com.pulseplay.ui.theme.TextPrimary
 import com.pulseplay.ui.theme.pulsePalette
 import com.pulseplay.ui.theme.ThemeMode
 import kotlin.math.roundToInt
 import com.pulseplay.BuildConfig
 import com.pulseplay.R
 import com.pulseplay.library.MediaEntry
+import com.pulseplay.library.SmartCategory
 
 private const val SUPPORT_URL = "https://github.com/sponsors/AhmedMohamed144"
 
@@ -176,6 +174,11 @@ data class SettingsState(
     val gender: String = "Male",
     val chessTestMode: Boolean = false,
     val chessRank: String = "Pawn",
+    val hiddenCategories: Set<String> = emptySet(),
+    val visualizerStyle: VisualizerStyle = VisualizerStyle.GlowRing,
+    val updateStatus: String? = null,
+    val releaseUrl: String? = null,
+    val checkingUpdates: Boolean = false,
 )
 
 data class SettingsCallbacks(
@@ -185,6 +188,9 @@ data class SettingsCallbacks(
     val onThemeModeChange: (ThemeMode) -> Unit,
     val onBlurredBackdropChange: (Boolean) -> Unit,
     val onMinAudioSecondsChange: (Int) -> Unit,
+    val onCategoryVisibilityChange: (SmartCategory, Boolean) -> Unit,
+    val onVisualizerStyleChange: (VisualizerStyle) -> Unit,
+    val onCheckUpdates: () -> Unit,
     val onExcludeWhatsAppChange: (Boolean) -> Unit,
     val onExcludeTelegramChange: (Boolean) -> Unit,
     val onHideWhatsAppVideosChange: (Boolean) -> Unit,
@@ -321,11 +327,11 @@ fun SettingsScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tx("Back"), tint = TextPrimary)
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tx("Back"), tint = palette.textPrimary)
             }
             Text(
                 tx(section?.title ?: "Settings"),
-                color = TextPrimary,
+                color = palette.textPrimary,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
@@ -352,7 +358,7 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(9.dp),
             ) {
                 if (matches.isEmpty()) {
-                    Text(tx("No matching settings"), color = TextMuted, modifier = Modifier.padding(12.dp))
+                    Text(tx("No matching settings"), color = palette.textMuted, modifier = Modifier.padding(12.dp))
                 }
                 matches.forEach { item ->
                     SettingsGroupRow(
@@ -498,6 +504,7 @@ fun SettingsScreen(
                                             theme = option,
                                             selected = index == state.selectedAppIcon,
                                             modifier = Modifier.weight(1f),
+                                            palette = palette,
                                             onClick = { pendingIconSelection = index },
                                         )
                                     }
@@ -572,7 +579,16 @@ fun SettingsScreen(
                     }
                 }
                 SettingsSection.Library -> {
-                    Text(tx("Minimum audio duration"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(tx("Minimum audio duration"), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(tx("Show categories"), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
+                    SmartCategory.entries.forEach { category ->
+                        SettingsToggleRow(
+                            label = tx(category.name.lowercase().replaceFirstChar(Char::uppercase)),
+                            checked = category.name !in state.hiddenCategories,
+                            accent = palette.accent,
+                            onCheckedChange = { callbacks.onCategoryVisibilityChange(category, it) },
+                        )
+                    }
                     ActionRow(
                         title = tx("Recently deleted"),
                         subtitle = tx("Open Android's media trash and restore guidance."),
@@ -583,7 +599,7 @@ fun SettingsScreen(
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Text(
                             if (minAudioSeconds == 0) tx("Off") else ltrIsolate("${minAudioSeconds}s"),
-                            color = TextMuted,
+                            color = palette.textMuted,
                             fontSize = 13.sp,
                         )
                     }
@@ -593,9 +609,9 @@ fun SettingsScreen(
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 Text(
                                     label,
-                                    color = if (minAudioSeconds == seconds) palette.onAccent() else TextPrimary,
+                                    color = if (minAudioSeconds == seconds) palette.onAccent() else palette.textPrimary,
                                     modifier = Modifier.clip(CircleShape)
-                                        .background(if (minAudioSeconds == seconds) palette.accent else Elevated)
+                                        .background(if (minAudioSeconds == seconds) palette.accent else palette.elevated)
                                         .clickable { onMinAudioSecondsChange(seconds) }
                                         .padding(horizontal = 12.dp, vertical = 8.dp),
                                     fontSize = 12.sp,
@@ -626,46 +642,46 @@ fun SettingsScreen(
                         accent = palette.accent,
                         onCheckedChange = onHideWhatsAppVideosChange,
                     )
-                    Text(tx("Hidden files"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(tx("Hidden files"), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
                     if (state.hiddenTracks.isEmpty()) {
-                        Text(tx("No hidden files."), color = TextMuted, fontSize = 12.sp)
+                        Text(tx("No hidden files."), color = palette.textMuted, fontSize = 12.sp)
                     } else {
                         state.hiddenTracks.forEach { entry ->
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                                    .background(Surface).padding(start = 12.dp, end = 5.dp, top = 7.dp, bottom = 7.dp),
+                                    .background(palette.surface).padding(start = 12.dp, end = 5.dp, top = 7.dp, bottom = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                                    Text(entry.displayTitle(tx("Untitled media")), color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(entry.displayArtist(tx("Unknown artist")), color = TextMuted, fontSize = 11.sp, maxLines = 1)
+                                    Text(entry.displayTitle(tx("Untitled media")), color = palette.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(entry.displayArtist(tx("Unknown artist")), color = palette.textMuted, fontSize = 11.sp, maxLines = 1)
                                 }
                                 TextButton(onClick = { callbacks.onRestoreHiddenTrack(entry) }) { Text(tx("Restore")) }
                             }
                         }
                     }
-                    Text(tx("Folder manager"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(tx("Folder manager"), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
                     folderCounts.forEach { (folder, count) ->
                         val display = if (folder == "Unknown folder") tx(folder) else folder
                         val overridden = folder in overriddenFolders
                         if (overridden) {
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                                    .background(Surface).clickable {
+                                    .background(palette.surface).clickable {
                                         showOverrideDialog = true
                                     }.padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("$display · $count", color = TextPrimary, fontSize = 13.sp)
+                                    Text("$display · $count", color = palette.textPrimary, fontSize = 13.sp)
                                     Row(
                                         Modifier.padding(top = 4.dp).clip(CircleShape)
-                                            .background(Elevated).padding(horizontal = 8.dp, vertical = 4.dp),
+                                            .background(palette.elevated).padding(horizontal = 8.dp, vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
-                                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = TextMuted, modifier = Modifier.size(13.dp))
-                                        Text(tx("Overridden by WhatsApp filter"), color = TextMuted, fontSize = 10.sp)
+                                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = palette.textMuted, modifier = Modifier.size(13.dp))
+                                        Text(tx("Overridden by WhatsApp filter"), color = palette.textMuted, fontSize = 10.sp)
                                     }
                                 }
                                 Switch(
@@ -673,8 +689,8 @@ fun SettingsScreen(
                                     onCheckedChange = null,
                                     enabled = false,
                                     colors = SwitchDefaults.colors(
-                                        disabledUncheckedThumbColor = TextMuted,
-                                        disabledUncheckedTrackColor = Elevated,
+                                        disabledUncheckedThumbColor = palette.textMuted,
+                                        disabledUncheckedTrackColor = palette.elevated,
                                     ),
                                 )
                             }
@@ -755,7 +771,7 @@ fun SettingsScreen(
                         palette = palette,
                         onClick = onSetLyricsFolder,
                     )
-                    Text(tx("Lyrics folder status") + ": ${tx(lyricsStatus)}", color = TextMuted, fontSize = 12.sp)
+                    Text(tx("Lyrics folder status") + ": ${tx(lyricsStatus)}", color = palette.textMuted, fontSize = 12.sp)
                     ActionRow(
                         title = tx("Load LRC for current track"),
                         subtitle = tx(lyricsStatus),
@@ -764,13 +780,49 @@ fun SettingsScreen(
                         onClick = onLoadLyrics,
                     )
                 }
-                SettingsSection.Playback -> PlaceholderPanel("Playback settings are ready for a future update.", Icons.AutoMirrored.Rounded.PlaylistPlay, palette)
+                SettingsSection.Playback -> {
+                    Text(tx("Visualizer"), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
+                    VisualizerStyle.entries.forEach { style ->
+                        val selected = state.visualizerStyle == style
+                        Card(
+                            modifier = Modifier.fillMaxWidth().clickable { callbacks.onVisualizerStyleChange(style) },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = palette.surface),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (selected) palette.accent.copy(alpha = 0.62f) else palette.textMuted.copy(alpha = 0.16f),
+                            ),
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Text(
+                                    tx(style.title),
+                                    color = palette.textPrimary,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                MusicVisualizer(
+                                    playing = true,
+                                    visible = true,
+                                    phase = remember(style) { androidx.compose.runtime.mutableFloatStateOf(1.2f) },
+                                    style = style,
+                                    accent = palette.accent,
+                                    modifier = Modifier.size(width = 96.dp, height = 32.dp),
+                                )
+                            }
+                        }
+                    }
+                }
                 SettingsSection.Video -> PlaceholderPanel("Video settings are ready for a future update.", Icons.Rounded.Movie, palette)
                 SettingsSection.Notifications -> {
-                    Text(tx("Gentle inactivity reminders"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(tx("Gentle inactivity reminders"), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
                     Text(
                         tx("A quiet reminder to return to your music, addressed by your saved name."),
-                        color = TextMuted,
+                        color = palette.textMuted,
                         fontSize = 12.sp,
                     )
                     listOf("off", "3days", "weekly").forEach { frequency ->
@@ -901,6 +953,27 @@ fun SettingsScreen(
                             Text(tx("DAWI · local playback, themes, and listening memories."), color = palette.textMuted, fontSize = 12.sp)
                         }
                     }
+                    ActionRow(
+                        title = tx(if (state.checkingUpdates) "Checking for updates" else "Check for updates"),
+                        subtitle = tx(
+                            state.updateStatus
+                                ?: if (strictOffline) "Disabled by Strict Offline Mode"
+                                else "Checks public GitHub releases when you ask.",
+                        ),
+                        icon = Icons.Rounded.Refresh,
+                        palette = palette,
+                        enabled = !strictOffline && !state.checkingUpdates,
+                        onClick = callbacks.onCheckUpdates,
+                    )
+                    state.releaseUrl?.let { url ->
+                        ActionRow(
+                            title = tx("Open latest release"),
+                            subtitle = url,
+                            icon = Icons.Rounded.Info,
+                            palette = palette,
+                            onClick = { openAboutLink(context, url, noBrowserMessage) },
+                        )
+                    }
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
@@ -989,24 +1062,24 @@ private fun SettingsGroupRow(
         SettingsSection.Language -> Icons.Rounded.Language
     }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Surface)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(palette.surface)
             .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
-            Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Elevated),
+            Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(palette.elevated),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = null, tint = palette.accent)
         }
         Column(Modifier.weight(1f)) {
-            Text(tx(section.title), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+            Text(tx(section.title), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Text(status, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(status, color = palette.textMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = tx("Open settings section"), tint = TextMuted)
+        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = tx("Open settings section"), tint = palette.textMuted)
     }
 }
 
@@ -1072,6 +1145,7 @@ private fun AppIconChoice(
     theme: PulseTheme,
     selected: Boolean,
     modifier: Modifier,
+    palette: PulsePalette,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -1080,7 +1154,7 @@ private fun AppIconChoice(
     }
     Column(
         modifier.clip(RoundedCornerShape(15.dp))
-            .background(if (selected) theme.primary.copy(alpha = 0.18f) else Surface)
+            .background(if (selected) theme.primary.copy(alpha = 0.18f) else palette.surface)
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1092,7 +1166,7 @@ private fun AppIconChoice(
                 modifier = Modifier.size(44.dp).padding(5.dp),
             )
         }
-        Text("%02d".format(number), color = if (selected) theme.primary else TextMuted, fontSize = 11.sp)
+        Text("%02d".format(number), color = if (selected) theme.primary else palette.textMuted, fontSize = 11.sp)
     }
 }
 
@@ -1176,8 +1250,8 @@ private fun SettingsToggleRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(label, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            if (subtitle != null) Text(subtitle, color = TextMuted, fontSize = 11.sp)
+            Text(label, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            if (subtitle != null) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
         }
         Switch(
             checked = checked,
@@ -1204,7 +1278,7 @@ private fun ActionRow(
 ) {
     val alpha = if (enabled) 1f else 0.55f
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Surface)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(palette.surface)
             .clickable(enabled = enabled, onClick = onClick).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1214,7 +1288,7 @@ private fun ActionRow(
             Text(title, color = palette.textPrimary.copy(alpha = alpha), fontWeight = FontWeight.SemiBold)
             Text(subtitle, color = palette.textMuted.copy(alpha = alpha), fontSize = 12.sp)
         }
-        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = TextMuted)
+        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = palette.textMuted)
     }
 }
 
@@ -1225,11 +1299,11 @@ private fun PlaceholderPanel(
     palette: PulsePalette,
 ) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Surface).padding(18.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(palette.surface).padding(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(30.dp))
-        Text(tx(text), color = TextMuted)
+        Text(tx(text), color = palette.textMuted)
     }
 }

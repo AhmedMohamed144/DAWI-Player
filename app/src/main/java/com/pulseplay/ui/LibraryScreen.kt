@@ -67,6 +67,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
@@ -97,11 +98,7 @@ import com.pulseplay.library.SmartCategory
 import com.pulseplay.ui.theme.PulsePalette
 import com.pulseplay.ui.theme.PulseTheme
 import com.pulseplay.ui.theme.pulsePalette
-import com.pulseplay.ui.theme.Elevated
 import com.pulseplay.ui.theme.Ink
-import com.pulseplay.ui.theme.Surface
-import com.pulseplay.ui.theme.TextMuted
-import com.pulseplay.ui.theme.TextPrimary
 
 private const val GOOGLE_MUSIC_SEARCH_ACTION = "com.google.android.googlequicksearchbox.MUSIC_SEARCH"
 
@@ -161,6 +158,8 @@ fun HomeBanner(state: HomeBannerState, callbacks: HomeBannerCallbacks) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = state.palette.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, state.palette.textMuted.copy(alpha = 0.18f)),
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -169,7 +168,6 @@ fun HomeBanner(state: HomeBannerState, callbacks: HomeBannerCallbacks) {
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(state.title, color = state.palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(state.message, color = state.palette.textMuted, fontSize = 13.sp, maxLines = if (expanded) 3 else 1, overflow = TextOverflow.Ellipsis)
                 }
                 IconButton(onClick = { expanded = !expanded }) {
                     Icon(
@@ -181,21 +179,23 @@ fun HomeBanner(state: HomeBannerState, callbacks: HomeBannerCallbacks) {
                 IconButton(onClick = callbacks.onDismiss) {
                     Icon(Icons.Rounded.Close, contentDescription = tx("Dismiss message"), tint = state.palette.textMuted)
                 }
-                FilledTonalButton(
-                    onClick = callbacks.onAction,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = state.palette.accent,
-                        contentColor = state.palette.onAccent(),
-                    ),
-                ) { Text(tx(state.action), maxLines = 1) }
             }
-            androidx.compose.animation.AnimatedVisibility(visible = expanded) {
-                Text(
-                    state.message,
-                    color = state.palette.textMuted,
-                    fontSize = 14.sp,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
-                )
+            Text(
+                state.message,
+                color = state.palette.textMuted,
+                fontSize = 13.sp,
+                maxLines = if (expanded) 3 else 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            FilledTonalButton(
+                onClick = callbacks.onAction,
+                modifier = Modifier.align(Alignment.End).padding(top = 5.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = state.palette.accent,
+                    contentColor = state.palette.onAccent(),
+                ),
+            ) {
+                Text(tx(state.action), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -236,11 +236,11 @@ fun LibraryHeader(
                 value = query,
                 onValueChange = callbacks.onQueryChange,
                 singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary, fontSize = 18.sp),
+                textStyle = androidx.compose.ui.text.TextStyle(color = state.palette.textPrimary, fontSize = 18.sp),
                 modifier = Modifier.weight(1f),
                 decorationBox = { inner ->
                     Box {
-                        if (query.isEmpty()) Text(tx("Search your library"), color = TextMuted)
+                        if (query.isEmpty()) Text(tx("Search your library"), color = state.palette.textMuted)
                         inner()
                     }
                 },
@@ -254,14 +254,14 @@ fun LibraryHeader(
                 Column {
                     Text(
                         "DAWI",
-                        color = TextPrimary,
+                        color = state.palette.textPrimary,
                         fontSize = 26.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-0.6).sp,
                     )
                     Text(
                         greetingSubtitle(state.firstName, state.arabic),
-                        color = TextMuted,
+                        color = state.palette.textMuted,
                         fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -274,12 +274,12 @@ fun LibraryHeader(
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = callbacks.onSearchToggle) {
-                Icon(Icons.Rounded.Search, contentDescription = tx("Search"), tint = TextPrimary)
+                Icon(Icons.Rounded.Search, contentDescription = tx("Search"), tint = state.palette.textPrimary)
             }
             if (!searchOpen) {
                 Box {
                     IconButton(onClick = { menuExpanded = true }) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = tx("More"), tint = TextMuted)
+                        Icon(Icons.Rounded.MoreVert, contentDescription = tx("More"), tint = state.palette.textMuted)
                     }
                     DropdownMenu(
                         expanded = menuExpanded,
@@ -331,13 +331,13 @@ fun LibraryTabs(
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(if (active) palette.accent else Surface)
+                    .background(if (active) palette.accent else palette.surface)
                     .combinedClickable(onClick = { onSelect(tab) })
                     .padding(horizontal = 17.dp, vertical = 10.dp),
             ) {
                 Text(
                     tx(tab.label),
-                    color = if (active) palette.onAccent() else TextMuted,
+                    color = if (active) palette.onAccent() else palette.textMuted,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     fontSize = 15.sp,
                 )
@@ -621,12 +621,12 @@ fun LibraryScreen(
                 Column(modifier.fillMaxSize()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         androidx.compose.material3.IconButton(onClick = { selectedCollection = null }) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tx("Back"), tint = TextPrimary)
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tx("Back"), tint = palette.textPrimary)
                         }
                         Text(
                             if (tab == LibraryTab.Albums) songs.firstOrNull { it.album == selectedCollection }?.displayAlbum(tx("Unknown album")).orEmpty()
                             else songs.firstOrNull { it.artist == selectedCollection }?.displayArtist(tx("Unknown artist")).orEmpty(),
-                            color = TextMuted,
+                            color = palette.textMuted,
                             fontSize = 13.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -665,12 +665,12 @@ fun LibraryScreen(
             ) {
                 if (selectedCollection != null) {
                     androidx.compose.material3.IconButton(onClick = { selectedCollection = null; selectedIds = emptySet() }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tx("Back"), tint = TextPrimary)
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tx("Back"), tint = palette.textPrimary)
                     }
                     Text(
                         if (tab == LibraryTab.Albums) songs.firstOrNull { it.album == selectedCollection }?.displayAlbum(tx("Unknown album")).orEmpty()
                         else songs.firstOrNull { it.artist == selectedCollection }?.displayArtist(tx("Unknown artist")).orEmpty(),
-                        color = TextPrimary,
+                        color = palette.textPrimary,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -680,7 +680,7 @@ fun LibraryScreen(
                 } else {
                     Text(
                         if (selection) "${selectedIds.size} ${tx("selected")}" else "${displayedSongs.size} ${tx(tab.label).lowercase()}",
-                        color = TextMuted,
+                        color = palette.textMuted,
                         fontSize = 13.sp,
                         modifier = Modifier.weight(1f),
                     )
@@ -703,7 +703,7 @@ fun LibraryScreen(
                             Text(tx("Actions"), fontSize = 12.sp, maxLines = 1)
                         }
                         IconButton(onClick = { selectedIds = emptySet() }) {
-                            Icon(Icons.Rounded.Close, contentDescription = tx("Clear"), tint = TextMuted)
+                            Icon(Icons.Rounded.Close, contentDescription = tx("Clear"), tint = palette.textMuted)
                         }
                     }
                 } else if (tab == LibraryTab.Songs || selectedCollection != null) {
@@ -728,7 +728,7 @@ fun LibraryScreen(
                     }
                     Box {
                         androidx.compose.material3.IconButton(onClick = { sortMenuExpanded = true }) {
-                            Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = tx("Sort"), tint = TextPrimary)
+                            Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = tx("Sort"), tint = palette.textPrimary)
                         }
                         DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
                             listOf("Title", "Artist", "Duration", "Date added").forEach { option ->
@@ -779,7 +779,7 @@ fun LibraryScreen(
                                 Artwork(entry, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)), accent = palette.accent, cornerRadius = 0.dp)
                                 Text(
                                     entry.displayAlbum(tx("Unknown album")),
-                                    color = TextPrimary,
+                                    color = palette.textPrimary,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -787,7 +787,7 @@ fun LibraryScreen(
                                 )
                                 Text(
                                     songCountLabel(songs.count { it.album == entry.album }),
-                                    color = TextMuted,
+                                    color = palette.textMuted,
                                     fontSize = 12.sp,
                                     modifier = Modifier.padding(start = 4.dp, top = 2.dp),
                                 )
@@ -811,7 +811,7 @@ fun LibraryScreen(
                                 Artwork(entry, Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape), accent = palette.accent, cornerRadius = 0.dp)
                                 Text(
                                     entry.displayArtist(tx("Unknown artist")),
-                                    color = TextPrimary,
+                                    color = palette.textPrimary,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -819,7 +819,7 @@ fun LibraryScreen(
                                 )
                                 Text(
                                     songCountLabel(songs.count { it.artist == entry.artist }),
-                                    color = TextMuted,
+                                    color = palette.textMuted,
                                     fontSize = 11.sp,
                                 )
                             }
@@ -933,7 +933,7 @@ private fun SelectionActionsSheet(
         ) {
             Text(
                 "${state.count} ${tx("selected")}",
-                color = TextPrimary,
+                color = palette.textPrimary,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 4.dp),
@@ -943,7 +943,7 @@ private fun SelectionActionsSheet(
             SelectionActionRow(Icons.Rounded.Share, tx("Share audio"), palette.accent, callbacks.onShare)
             SelectionActionRow(Icons.Rounded.VisibilityOff, tx("Hide"), palette.accent, callbacks.onHide)
             SelectionActionRow(Icons.Rounded.Delete, tx("Delete"), Color(0xFFFF8B80), callbacks.onDelete)
-            SelectionActionRow(Icons.Rounded.Close, tx("Clear"), TextMuted, callbacks.onClear)
+            SelectionActionRow(Icons.Rounded.Close, tx("Clear"), palette.textMuted, callbacks.onClear)
             Spacer(Modifier.height(14.dp))
         }
     }
@@ -957,13 +957,13 @@ private fun SelectionActionRow(
     onClick: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Surface)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surface)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-        Text(label, color = if (tint == Color(0xFFFF8B80)) tint else TextPrimary, fontSize = 14.sp, modifier = Modifier.padding(start = 13.dp))
+        Text(label, color = if (tint == Color(0xFFFF8B80)) tint else MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, modifier = Modifier.padding(start = 13.dp))
     }
 }
 
@@ -983,17 +983,17 @@ private fun EmptyLibrary(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
-                Modifier.size(88.dp).clip(RoundedCornerShape(30.dp)).background(Surface),
+                Modifier.size(88.dp).clip(RoundedCornerShape(30.dp)).background(MaterialTheme.colorScheme.surface),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(38.dp))
             }
             Spacer(Modifier.height(23.dp))
-            Text(title, color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Text(
                 errorMessage ?: message,
-                color = if (errorMessage == null) TextMuted else Color(0xFFFF9D8F),
+                color = if (errorMessage == null) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFFFF9D8F),
                 fontSize = 14.sp,
                 lineHeight = 21.sp,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -1018,18 +1018,18 @@ private fun PlaylistLanding(modifier: Modifier = Modifier, palette: PulsePalette
                 .padding(top = 5.dp, bottom = 12.dp)
                 .height(104.dp)
                 .clip(RoundedCornerShape(25.dp))
-                .background(Surface)
+                .background(palette.surface)
                 .combinedClickable(onClick = {}),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null, tint = palette.accent)
             Spacer(Modifier.size(10.dp))
-            Text(tx("Create a playlist"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+            Text(tx("Create a playlist"), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
         }
-        Text(tx("YOUR COLLECTION"), color = TextMuted, fontSize = 11.sp, letterSpacing = 1.4.sp)
+        Text(tx("YOUR COLLECTION"), color = palette.textMuted, fontSize = 11.sp, letterSpacing = 1.4.sp)
         Spacer(Modifier.height(10.dp))
-        Text(tx("Playlists you make stay on this device."), color = TextMuted, fontSize = 14.sp)
+        Text(tx("Playlists you make stay on this device."), color = palette.textMuted, fontSize = 14.sp)
     }
 }
 
@@ -1054,7 +1054,7 @@ private fun MediaRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(if (selected) Elevated else Color.Transparent)
+            .background(if (selected) palette.elevated else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 6.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1077,7 +1077,7 @@ private fun MediaRow(
         Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
             Text(
                 title,
-                color = TextPrimary,
+                color = palette.textPrimary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -1090,7 +1090,7 @@ private fun MediaRow(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             subtitle ?: entry.displayArtist(tx("Unknown artist")),
-                            color = TextMuted,
+                            color = palette.textMuted,
                             fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1109,10 +1109,10 @@ private fun MediaRow(
                                     .padding(horizontal = 5.dp, vertical = 2.dp),
                             )
                         }
-                        Text(" · ", color = TextMuted, fontSize = 12.sp)
+                        Text(" · ", color = palette.textMuted, fontSize = 12.sp)
                         Text(
                             ltrIsolate(inlineDuration),
-                            color = TextMuted,
+                            color = palette.textMuted,
                             fontSize = 12.sp,
                             maxLines = 1,
                             style = TextStyle(textDirection = TextDirection.Ltr),
@@ -1122,7 +1122,7 @@ private fun MediaRow(
             } else {
                 Text(
                     subtitle ?: entry.displayArtist(if (entry.isVideo) tx("On this device") else tx("Unknown artist")),
-                    color = TextMuted,
+                    color = palette.textMuted,
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1133,7 +1133,7 @@ private fun MediaRow(
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Text(
                     ltrIsolate(entry.durationLabel),
-                    color = TextMuted,
+                    color = palette.textMuted,
                     fontSize = 10.sp,
                     maxLines = 1,
                     style = TextStyle(textDirection = TextDirection.Ltr),
@@ -1147,7 +1147,7 @@ private fun MediaRow(
             var menuExpanded by remember(entry.id) { mutableStateOf(false) }
             Box {
                 androidx.compose.material3.IconButton(onClick = { menuExpanded = true }) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = tx("More"), tint = TextMuted)
+                    Icon(Icons.Rounded.MoreVert, contentDescription = tx("More"), tint = palette.textMuted)
                 }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     DropdownMenuItem(

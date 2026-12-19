@@ -21,7 +21,9 @@
                 android:id="@+id/widget_artwork"
                 android:layout_width="96dp"
                 android:layout_height="96dp"
+                android:background="@drawable/widget_art_frame"
                 android:contentDescription="@string/widget_album_art"
+                android:padding="2dp"
                 android:scaleType="centerCrop"
                 android:src="@drawable/ic_dawi_mark" />
 

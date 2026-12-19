@@ -2,16 +2,23 @@ package com.pulseplay.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material3.Button
@@ -21,22 +28,32 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.font.FontWeight
 import com.pulseplay.ui.theme.PulsePalette
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.pow
+import kotlin.math.sin
+
+private val chessRanks = listOf("Pawn", "Bishop", "Knight", "Rook", "Queen", "King")
+private val chessInk = Color(0xFF160D33)
+private val chessMint = Color(0xFF2FF7B5)
+private val chessViolet = Color(0xFFA78BFA)
+private val chessWhite = Color.White
 
 data class ChessCelebrationState(
     val rank: String,
@@ -47,50 +64,67 @@ data class ChessCelebrationState(
 @Composable
 fun ChessCelebrationScreen(state: ChessCelebrationState, onDismiss: () -> Unit) {
     val palette = state.palette
-    var rotation by remember { mutableFloatStateOf(-12f) }
+    var displayedRank by remember(state.rank) { mutableStateOf(state.rank) }
+    var rotation by remember { mutableFloatStateOf(-0.2f) }
     Box(
-        Modifier.fillMaxSize().background(palette.background).padding(28.dp),
+        Modifier.fillMaxSize().background(palette.background).padding(horizontal = 24.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             Icon(Icons.Rounded.Celebration, contentDescription = null, tint = palette.accent, modifier = Modifier.size(36.dp))
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 tx(if (state.promotion) "Rank advanced!" else "Your chess rank"),
                 color = palette.textPrimary,
                 fontSize = 25.sp,
                 fontWeight = FontWeight.Bold,
             )
-            Text(tx(state.rank), color = palette.accent, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(18.dp))
-            Canvas(
-                Modifier.size(230.dp)
-                    .pointerInput(Unit) {
-                        detectDragGestures { change, drag ->
-                            change.consume()
-                            rotation = (rotation + drag.x * 0.7f).mod(360f)
-                        }
-                    }
-                    .graphicsLayer {
-                        rotationY = rotation
-                        cameraDistance = 14f * density
-                    },
+            Text(tx(displayedRank), color = palette.accent, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                drawChessPiece(state.rank, palette.accent, palette.secondary)
+                chessRanks.forEach { rank ->
+                    val selected = displayedRank == rank
+                    Text(
+                        tx(rank),
+                        color = if (selected) palette.onAccent() else palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clip(CircleShape)
+                            .background(if (selected) palette.accent else palette.surface)
+                            .padding(horizontal = 13.dp, vertical = 8.dp)
+                            .clip(CircleShape)
+                            .clickable { displayedRank = rank },
+                    )
+                }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(8.dp))
+            Canvas(
+                Modifier.size(230.dp).pointerInput(Unit) {
+                    detectDragGestures { change, drag ->
+                        change.consume()
+                        rotation += drag.x * 0.012f
+                    }
+                },
+            ) {
+                drawChessPiece(displayedRank, rotation)
+            }
+            Spacer(Modifier.height(8.dp))
             Text(
                 tx("Thank you for supporting DAWI and its developers."),
                 color = palette.textMuted,
-                fontSize = 15.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(5.dp))
             Text(tx("Drag the chess piece to rotate it."), color = palette.textMuted, fontSize = 13.sp)
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(16.dp))
             Button(
                 onClick = onDismiss,
                 colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent()),
@@ -99,54 +133,136 @@ fun ChessCelebrationScreen(state: ChessCelebrationState, onDismiss: () -> Unit) 
     }
 }
 
-private fun DrawScope.drawChessPiece(rank: String, primary: Color, secondary: Color) {
-    val unit = size.minDimension / 100f
-    val left = (size.width - 100f * unit) / 2f
-    val top = (size.height - 100f * unit) / 2f
-    fun point(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(left + x * unit, top + y * unit)
-    val gold = Brush.linearGradient(listOf(primary, secondary), start = point(20f, 20f), end = point(80f, 90f))
-    val outline = Color.White.copy(alpha = 0.34f)
-    drawOval(Color.Black.copy(alpha = 0.26f), topLeft = point(16f, 85f), size = androidx.compose.ui.geometry.Size(68f * unit, 9f * unit))
-    drawRoundRect(gold, topLeft = point(22f, 78f), size = androidx.compose.ui.geometry.Size(56f * unit, 8f * unit), cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f * unit))
-    drawRoundRect(gold, topLeft = point(28f, 71f), size = androidx.compose.ui.geometry.Size(44f * unit, 8f * unit), cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f * unit))
+private data class MeshFace(val path: Path, val depth: Float, val fill: Color)
 
-    val body = Path()
-    when (rank) {
-        "Knight" -> {
-            body.moveTo(point(34f, 71f).x, point(34f, 71f).y)
-            listOf(40f to 57f, 32f to 48f, 37f to 39f, 49f to 34f, 48f to 26f, 57f to 32f, 69f to 31f, 65f to 40f, 72f to 48f, 63f to 56f, 68f to 71f).forEach { (x, y) -> body.lineTo(point(x, y).x, point(x, y).y) }
-            body.close()
-        }
-        "Rook" -> {
-            listOf(34f to 71f, 34f to 35f, 29f to 35f, 29f to 24f, 39f to 24f, 39f to 30f, 46f to 30f, 46f to 24f, 54f to 24f, 54f to 30f, 61f to 30f, 61f to 24f, 71f to 24f, 71f to 35f, 66f to 35f, 66f to 71f).forEachIndexed { index, (x, y) ->
-                val p = point(x, y)
-                if (index == 0) body.moveTo(p.x, p.y) else body.lineTo(p.x, p.y)
+private fun DrawScope.drawChessPiece(rank: String, rotation: Float) {
+    val scale = size.minDimension / 100f
+    val centerX = size.width / 2f
+    val baseY = size.height * 0.84f
+    val height = 68f
+    val slices = 40
+    val rings = 34
+    val faces = ArrayList<MeshFace>(slices * rings)
+    drawOval(
+        chessInk.copy(alpha = 0.62f),
+        topLeft = androidx.compose.ui.geometry.Offset(centerX - 29f * scale, baseY - 1f * scale),
+        size = androidx.compose.ui.geometry.Size(58f * scale, 8f * scale),
+    )
+    for (ring in 0 until rings) {
+        val lowerY = ring.toFloat() / rings
+        val upperY = (ring + 1f) / rings
+        val lowerRadius = pieceRadius(rank, lowerY)
+        val upperRadius = pieceRadius(rank, upperY)
+        for (slice in 0 until slices) {
+            val angleA = rotation + 2f * PI.toFloat() * slice / slices
+            val angleB = rotation + 2f * PI.toFloat() * (slice + 1) / slices
+            val a = meshPoint(centerX, baseY, scale, height, lowerRadius, lowerY, angleA, rank)
+            val b = meshPoint(centerX, baseY, scale, height, lowerRadius, lowerY, angleB, rank)
+            val c = meshPoint(centerX, baseY, scale, height, upperRadius, upperY, angleB, rank)
+            val d = meshPoint(centerX, baseY, scale, height, upperRadius, upperY, angleA, rank)
+            val face = Path().apply {
+                moveTo(a.x, a.y)
+                lineTo(b.x, b.y)
+                lineTo(c.x, c.y)
+                lineTo(d.x, d.y)
+                close()
             }
-            body.close()
-        }
-        else -> {
-            listOf(40f to 71f, 45f to 59f, 39f to 48f, 46f to 40f, 44f to 32f, 50f to 24f, 56f to 32f, 54f to 40f, 61f to 48f, 55f to 59f, 60f to 71f).forEachIndexed { index, (x, y) ->
-                val p = point(x, y)
-                if (index == 0) body.moveTo(p.x, p.y) else body.lineTo(p.x, p.y)
-            }
-            body.close()
+            val centerAngle = (angleA + angleB) * 0.5f
+            val light = max(0f, cos(centerAngle - 2.45f))
+            val diffuse = (0.25f + 0.64f * light).coerceIn(0f, 1f)
+            val specular = max(0f, cos(centerAngle - 2.15f)).pow(20f) * 0.64f
+            val shaded = blend(chessInk, chessViolet, diffuse)
+            val lit = blend(shaded, chessMint, specular)
+            faces += MeshFace(face, (a.z + b.z + c.z + d.z) / 4f, lit)
         }
     }
-    drawPath(body, gold)
+    faces.sortBy(MeshFace::depth)
+    faces.forEach { drawPath(it.path, it.fill) }
 
+    val crownTop = androidx.compose.ui.geometry.Offset(centerX, baseY - height * scale)
     when (rank) {
-        "Pawn" -> drawCircle(gold, 10f * unit, point(50f, 22f))
-        "Bishop" -> {
-            drawCircle(gold, 6f * unit, point(50f, 28f))
-            drawLine(outline, point(47f, 32f), point(54f, 39f), 2f * unit)
-        }
-        "Queen" -> listOf(35f, 50f, 65f).forEach { x ->
-            drawCircle(gold, 4f * unit, point(x, 25f))
+        "Bishop" -> drawLine(
+            chessWhite.copy(alpha = 0.72f),
+            androidx.compose.ui.geometry.Offset(crownTop.x - 3f * scale, crownTop.y + 13f * scale),
+            androidx.compose.ui.geometry.Offset(crownTop.x + 4f * scale, crownTop.y + 4f * scale),
+            1.3f * scale,
+        )
+        "Queen" -> listOf(-0.25f, 0f, 0.25f).forEach { offset ->
+            val point = androidx.compose.ui.geometry.Offset(centerX + offset * 31f * scale, baseY - height * 0.94f * scale)
+            drawCircle(chessMint, 2.6f * scale, point)
         }
         "King" -> {
-            drawRoundRect(gold, topLeft = point(47f, 12f), size = androidx.compose.ui.geometry.Size(6f * unit, 19f * unit), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * unit))
-            drawRoundRect(gold, topLeft = point(42f, 17f), size = androidx.compose.ui.geometry.Size(16f * unit, 6f * unit), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * unit))
+            drawCircle(chessMint, 3.2f * scale, androidx.compose.ui.geometry.Offset(centerX, baseY - height * 0.99f * scale))
+            drawLine(
+                chessMint.copy(alpha = 0.9f),
+                androidx.compose.ui.geometry.Offset(centerX, baseY - height * 0.98f * scale),
+                androidx.compose.ui.geometry.Offset(centerX, baseY - height * 0.86f * scale),
+                2f * scale,
+            )
+        }
+        "Knight" -> {
+            val eye = meshPoint(centerX, baseY, scale, height, 17f, 0.84f, rotation + PI.toFloat() / 2f, rank)
+            drawCircle(chessWhite.copy(alpha = 0.9f), 1.5f * scale, androidx.compose.ui.geometry.Offset(eye.x, eye.y))
         }
     }
-    drawPath(body, outline, style = Stroke(width = 1.1f * unit))
+}
+
+private data class ProjectedPoint(val x: Float, val y: Float, val z: Float)
+
+private fun meshPoint(
+    centerX: Float,
+    baseY: Float,
+    scale: Float,
+    height: Float,
+    radius: Float,
+    y: Float,
+    angle: Float,
+    rank: String,
+): ProjectedPoint {
+    var adjustedRadius = radius
+    if (rank == "Queen" && y in 0.86f..0.94f) {
+        val crownAngle = (angle * 8f / (2f * PI.toFloat())).let { it - kotlin.math.floor(it) }
+        if (crownAngle < 0.2f) adjustedRadius += 3f * (1f - (crownAngle / 0.2f))
+    }
+    if (rank == "Rook" && y > 0.85f) {
+        val notch = kotlin.math.floor((angle / (2f * PI.toFloat()) + 0.5f) * 8f) % 2f
+        adjustedRadius += if (notch == 0f) 2.2f else -1f
+    }
+    if (rank == "Knight" && y > 0.73f) {
+        val forward = max(0f, sin(angle))
+        adjustedRadius += forward * (y - 0.73f) * 28f
+    }
+    val x = adjustedRadius * cos(angle)
+    val z = adjustedRadius * sin(angle)
+    return ProjectedPoint(
+        x = centerX + (x * 0.82f + z * 0.3f) * scale,
+        y = baseY - y * height * scale - z * 0.2f * scale,
+        z = z,
+    )
+}
+
+private fun pieceRadius(rank: String, y: Float): Float {
+    val profile = when (rank) {
+        "Pawn" -> listOf(0f to 25f, 0.08f to 30f, 0.15f to 20f, 0.48f to 13f, 0.58f to 20f, 0.69f to 15f, 0.78f to 9f, 0.84f to 13f, 0.92f to 17f, 0.98f to 10f, 1f to 0f)
+        "Bishop" -> listOf(0f to 25f, 0.08f to 30f, 0.15f to 19f, 0.5f to 12f, 0.7f to 17f, 0.8f to 11f, 0.86f to 15f, 0.96f to 8f, 1f to 0f)
+        "Knight" -> listOf(0f to 25f, 0.08f to 30f, 0.15f to 20f, 0.42f to 14f, 0.58f to 20f, 0.7f to 13f, 0.82f to 16f, 0.92f to 18f, 1f to 3f)
+        "Rook" -> listOf(0f to 27f, 0.08f to 31f, 0.16f to 24f, 0.22f to 18f, 0.78f to 18f, 0.84f to 29f, 0.94f to 29f, 1f to 25f)
+        "Queen" -> listOf(0f to 25f, 0.08f to 30f, 0.15f to 19f, 0.48f to 12f, 0.62f to 22f, 0.76f to 14f, 0.86f to 22f, 0.92f to 15f, 0.98f to 7f, 1f to 0f)
+        else -> listOf(0f to 25f, 0.08f to 30f, 0.15f to 19f, 0.48f to 12f, 0.62f to 22f, 0.76f to 14f, 0.84f to 20f, 0.92f to 15f, 0.97f to 8f, 1f to 0f)
+    }
+    val upperIndex = profile.indexOfFirst { it.first >= y }.coerceAtLeast(1)
+    val (lowerY, lowerRadius) = profile[upperIndex - 1]
+    val (upperY, upperRadius) = profile[upperIndex]
+    val progress = ((y - lowerY) / (upperY - lowerY)).coerceIn(0f, 1f)
+    return lowerRadius + (upperRadius - lowerRadius) * progress
+}
+
+private fun blend(start: Color, end: Color, amount: Float): Color {
+    val t = amount.coerceIn(0f, 1f)
+    return Color(
+        red = start.red + (end.red - start.red) * t,
+        green = start.green + (end.green - start.green) * t,
+        blue = start.blue + (end.blue - start.blue) * t,
+        alpha = start.alpha + (end.alpha - start.alpha) * t,
+    )
 }

@@ -123,8 +123,6 @@ import com.pulseplay.playback.LrcLyrics
 import com.pulseplay.playback.LyricLine
 import com.pulseplay.playback.LyricOrigin
 import com.pulseplay.playback.RtlKaraoke
-import com.pulseplay.ui.theme.TextMuted
-import com.pulseplay.ui.theme.TextPrimary
 import com.pulseplay.ui.theme.PulseTheme
 import com.pulseplay.ui.theme.PulsePalette
 import com.pulseplay.ui.theme.pulsePalette
@@ -145,6 +143,7 @@ data class NowPlayingState(
     val queue: List<MediaEntry>,
     val isFavorite: Boolean,
     val category: SmartCategory = SmartCategory.MUSIC,
+    val visualizerStyle: VisualizerStyle = VisualizerStyle.GlowRing,
     val abLoopStartMs: Long? = null,
     val abLoopEndMs: Long? = null,
     val speed: Float = 1f,
@@ -201,6 +200,7 @@ data class NowPlayingCallbacks(
     val onGoToAlbum: (String) -> Unit = {},
     val onReclassify: (MediaEntry, SmartCategory) -> Unit = { _, _ -> },
     val onDeleteTrack: (MediaEntry) -> Unit = {},
+    val onVisualizerStyleChange: (VisualizerStyle) -> Unit = {},
 )
 
 private data class PlayerVisualState(
@@ -299,7 +299,7 @@ fun NowPlayingScreen(
     var showLyrics by remember { mutableStateOf(false) }
     var liked by remember(entry?.id, isFavorite) { mutableStateOf(isFavorite) }
     var skipPulse by remember { mutableStateOf(false) }
-    var visualizerStyle by remember { mutableStateOf(VisualizerStyle.GlowRing) }
+    var visualizerStyle by remember(state.visualizerStyle) { mutableStateOf(state.visualizerStyle) }
     var showEffects by remember { mutableStateOf(false) }
     var showTrackActions by remember { mutableStateOf(false) }
     var showSpeedPitch by remember { mutableStateOf(false) }
@@ -364,7 +364,7 @@ fun NowPlayingScreen(
         showVisualizerToast = false
     }
 
-    LaunchedEffect(isPlaying, visualizerVisible) {
+    LaunchedEffect(isPlaying, visualizerVisible, speed) {
         if (isPlaying && visualizerVisible) {
             var lastFrame = 0L
             var beatElapsedMs = 80L
@@ -372,8 +372,8 @@ fun NowPlayingScreen(
                 androidx.compose.runtime.withFrameMillis { frame ->
                     val deltaMs = if (lastFrame == 0L) 0L else (frame - lastFrame).coerceAtLeast(0L)
                     lastFrame = frame
-                    visualizerPhase.floatValue += deltaMs * 0.0024f
-                    beatElapsedMs += deltaMs
+                    visualizerPhase.floatValue += deltaMs * 0.0024f * speed
+                    beatElapsedMs += (deltaMs * speed).toLong()
                     val beatTime = beatElapsedMs % 680L
                     beatEnvelope.floatValue = when {
                         beatTime < 80L -> beatTime / 80f
@@ -443,6 +443,7 @@ fun NowPlayingScreen(
                 onShowThemeGallery = { showThemeGallery = true },
                 onChangeVisualizer = {
                     visualizerStyle = VisualizerStyle.entries[(visualizerStyle.ordinal + 1) % VisualizerStyle.entries.size]
+                    callbacks.onVisualizerStyleChange(visualizerStyle)
                 },
             )
             Box(
@@ -515,7 +516,7 @@ fun NowPlayingScreen(
                     Column(Modifier.weight(1f)) {
                         Text(
                             entry?.title ?: tx("Choose a local track"),
-                            color = TextPrimary,
+                            color = palette.textPrimary,
                             fontSize = 24.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -524,7 +525,7 @@ fun NowPlayingScreen(
                         )
                         Text(
                             entry?.displayArtist(tx("Unknown artist")) ?: tx("DAWI · Offline"),
-                            color = TextMuted,
+                            color = palette.textMuted,
                             fontSize = 15.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -538,7 +539,7 @@ fun NowPlayingScreen(
                         Icon(
                             if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                             contentDescription = tx(if (liked) "Unlike" else "Like"),
-                            tint = if (liked) palette.accent else TextMuted,
+                            tint = if (liked) palette.accent else palette.textMuted,
                             modifier = Modifier.graphicsLayer(scaleX = heartScale, scaleY = heartScale),
                         )
                     }
@@ -549,7 +550,7 @@ fun NowPlayingScreen(
                         Icon(
                             Icons.Rounded.MoreHoriz,
                             contentDescription = tx("More"),
-                            tint = if (entry != null) TextMuted else TextMuted.copy(alpha = 0.4f),
+                            tint = if (entry != null) palette.textMuted else palette.textMuted.copy(alpha = 0.4f),
                         )
                     }
                 }
@@ -589,19 +590,15 @@ fun NowPlayingScreen(
                 Triple("Speed", Icons.Rounded.Speed) { showSpeedPitch = true },
                 Triple("Sleep timer", Icons.Rounded.Timer) { showSleep = true },
                 Triple("Queue", Icons.AutoMirrored.Rounded.QueueMusic) { showQueue = true },
-            ) + if (state.category == SmartCategory.QURAN) {
-                listOf(
-                    Triple("A-B Loop", Icons.Rounded.Repeat) {
-                        when {
-                            state.abLoopStartMs == null -> onSetAbLoop(positionMs, null)
-                            state.abLoopEndMs == null -> onSetAbLoop(state.abLoopStartMs, positionMs)
-                            else -> onSetAbLoop(null, null)
-                        }
-                    },
-                )
-            } else {
-                emptyList()
-            }
+            ) + listOf(
+                Triple("A-B Loop", Icons.Rounded.Repeat) {
+                    when {
+                        state.abLoopStartMs == null -> onSetAbLoop(positionMs, null)
+                        state.abLoopEndMs == null -> onSetAbLoop(state.abLoopStartMs, positionMs)
+                        else -> onSetAbLoop(null, null)
+                    }
+                },
+            )
             Row(
                 Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -629,7 +626,7 @@ fun NowPlayingScreen(
                         )
                         Text(
                             if (label == "Speed") "${tx(label)} ${String.format(java.util.Locale.US, "%.2f", speed).trimEnd('0').trimEnd('.')}x" else tx(label),
-                            color = if (loopActive) palette.accent else TextPrimary,
+                            color = if (loopActive) palette.accent else palette.textPrimary,
                             fontSize = 9.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -661,13 +658,13 @@ fun NowPlayingScreen(
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Text(
                             "A ${state.abLoopStartMs?.let(::formatTime) ?: "—"}",
-                            color = TextPrimary,
+                            color = palette.textPrimary,
                             fontSize = 11.sp,
                             style = TextStyle(textDirection = TextDirection.Ltr),
                         )
                         Text(
                             "B ${state.abLoopEndMs?.let(::formatTime) ?: "—"}",
-                            color = TextPrimary,
+                            color = palette.textPrimary,
                             fontSize = 11.sp,
                             style = TextStyle(textDirection = TextDirection.Ltr),
                         )
@@ -688,7 +685,7 @@ fun NowPlayingScreen(
     if (showThemeGallery) {
         ModalBottomSheet(onDismissRequest = { showThemeGallery = false }, containerColor = palette.background) {
             Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                Text(tx("Theme gallery"), color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(tx("Theme gallery"), color = palette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(12.dp))
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
@@ -710,7 +707,7 @@ fun NowPlayingScreen(
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(tx("Blurred artwork backdrop"), color = TextPrimary)
+                    Text(tx("Blurred artwork backdrop"), color = palette.textPrimary)
                     Switch(
                         checked = blurredBackdrop,
                         onCheckedChange = onBlurBackdrop,
@@ -727,14 +724,14 @@ fun NowPlayingScreen(
     if (showSleep) {
         ModalBottomSheet(onDismissRequest = { showSleep = false }, containerColor = palette.background) {
             Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                Text(tx("Sleep timer"), color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(tx("Sleep timer"), color = palette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
                 listOf(15, 30, 45, 60).forEach { minutes ->
-                    Text("${minutes}m", color = TextPrimary, modifier = Modifier.fillMaxWidth().clickable {
+                    Text("${minutes}m", color = palette.textPrimary, modifier = Modifier.fillMaxWidth().clickable {
                         onSleep(minutes); showSleep = false
                     }.padding(vertical = 12.dp))
                 }
-                Text(tx("End of track"), color = TextPrimary, modifier = Modifier.fillMaxWidth().clickable {
+                Text(tx("End of track"), color = palette.textPrimary, modifier = Modifier.fillMaxWidth().clickable {
                     onSleep(null); showSleep = false
                 }.padding(vertical = 12.dp))
             }
@@ -744,16 +741,16 @@ fun NowPlayingScreen(
     if (showQueue) {
         ModalBottomSheet(onDismissRequest = { showQueue = false }, containerColor = palette.background) {
             Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                Text(tx("Queue"), color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(tx("Queue"), color = palette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 LazyColumn(Modifier.fillMaxWidth().height(360.dp)) {
                     itemsIndexed(queue) { index, item ->
                         Row(Modifier.fillMaxWidth().clickable { onQueueJump(index); showQueue = false }.padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(item.title, color = TextPrimary, maxLines = 1)
-                                Text(item.artist, color = TextMuted, fontSize = 12.sp)
+                                Text(item.title, color = palette.textPrimary, maxLines = 1)
+                                Text(item.artist, color = palette.textMuted, fontSize = 12.sp)
                             }
-                            Text("↑", color = TextMuted, modifier = Modifier.clickable {
+                            Text("↑", color = palette.textMuted, modifier = Modifier.clickable {
                                 if (index > 0) {
                                     val reordered = queue.toMutableList()
                                     val moved = reordered.removeAt(index)
@@ -761,7 +758,7 @@ fun NowPlayingScreen(
                                     onQueueReorder(reordered)
                                 }
                             }.padding(8.dp))
-                            Text("↓", color = TextMuted, modifier = Modifier.clickable {
+                            Text("↓", color = palette.textMuted, modifier = Modifier.clickable {
                                 if (index < queue.lastIndex) {
                                     val reordered = queue.toMutableList()
                                     val moved = reordered.removeAt(index)
@@ -938,7 +935,7 @@ private fun NowPlayingTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        PlayerIconButton(Icons.AutoMirrored.Rounded.ArrowBack, tx("Back to library"), TextPrimary, onClose)
+        PlayerIconButton(Icons.AutoMirrored.Rounded.ArrowBack, tx("Back to library"), palette.textPrimary, onClose)
         Row(
             Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.18f)).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -953,7 +950,7 @@ private fun NowPlayingTopBar(
                 ) {
                     Text(
                         tx(label),
-                        color = if (selected) palette.onAccent() else TextMuted,
+                        color = if (selected) palette.onAccent() else palette.textMuted,
                         fontSize = 12.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     )
@@ -1087,27 +1084,27 @@ private fun NowPlayingTransportControls(
             accent = palette.accent,
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(formatTime(player.positionMs), color = TextMuted, fontSize = 12.sp, style = TextStyle(textDirection = TextDirection.Ltr))
-            Text(if (player.durationMs > 0) formatTime(player.durationMs) else "—:—", color = TextMuted, fontSize = 12.sp, style = TextStyle(textDirection = TextDirection.Ltr))
+            Text(formatTime(player.positionMs), color = palette.textMuted, fontSize = 12.sp, style = TextStyle(textDirection = TextDirection.Ltr))
+            Text(if (player.durationMs > 0) formatTime(player.durationMs) else "—:—", color = palette.textMuted, fontSize = 12.sp, style = TextStyle(textDirection = TextDirection.Ltr))
         }
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            PlayerIconButton(Icons.Rounded.Shuffle, tx("Shuffle"), if (shuffleEnabled) palette.primary else TextMuted, onToggleShuffle)
+            PlayerIconButton(Icons.Rounded.Shuffle, tx("Shuffle"), if (shuffleEnabled) palette.primary else palette.textMuted, onToggleShuffle)
             if (state.category == SmartCategory.PODCAST) {
                 PlayerIconButton(
                     Icons.Rounded.FastRewind,
                     tx("Seek back 15 seconds"),
-                    TextPrimary,
+                    palette.textPrimary,
                     { onSeek((player.positionMs - 15_000L).coerceAtLeast(0L)) },
                 )
             } else {
                 PlayerIconButton(
                     Icons.Rounded.SkipPrevious,
                     tx("Previous track"),
-                    TextPrimary,
+                    palette.textPrimary,
                     onPrevious,
                     Modifier.size(34.dp).graphicsLayer(rotationZ = -skipRotation),
                 )
@@ -1133,14 +1130,14 @@ private fun NowPlayingTransportControls(
                 PlayerIconButton(
                     Icons.Rounded.FastForward,
                     tx("Seek forward 30 seconds"),
-                    TextPrimary,
+                    palette.textPrimary,
                     { onSeek((player.positionMs + 30_000L).coerceAtMost(player.durationMs.coerceAtLeast(1L))) },
                 )
             } else {
                 PlayerIconButton(
                     Icons.Rounded.SkipNext,
                     tx("Next track"),
-                    TextPrimary,
+                    palette.textPrimary,
                     onNext,
                     Modifier.size(34.dp).graphicsLayer(rotationZ = skipRotation),
                 )
@@ -1148,7 +1145,7 @@ private fun NowPlayingTransportControls(
             PlayerIconButton(
                 if (repeatMode == 2) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                 tx(if (repeatMode == 0) "Repeat off" else if (repeatMode == 1) "Repeat all" else "Repeat one"),
-                if (repeatMode == 0) TextMuted else palette.primary,
+                if (repeatMode == 0) palette.textMuted else palette.primary,
                 onCycleRepeat,
             )
         }
@@ -1210,16 +1207,16 @@ private fun LyricsPage(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = TextMuted, modifier = Modifier.size(72.dp))
+            Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(72.dp))
             Spacer(Modifier.height(18.dp))
-            Text(tx("No synced lyrics yet"), color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(tx("No synced lyrics yet"), color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
-            Text(tx("Load an .lrc file stored on this device."), color = TextMuted, textAlign = TextAlign.Center)
+            Text(tx("Load an .lrc file stored on this device."), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             Spacer(Modifier.height(16.dp))
-            Text(tx("Choose LRC file"), color = TextPrimary, modifier = Modifier.clickable(onClick = onLoadLyrics).padding(10.dp))
+            Text(tx("Choose LRC file"), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.clickable(onClick = onLoadLyrics).padding(10.dp))
             Text(
                 tx(if (folderConfigured) "Lyrics folder ready" else "Set Lyrics Folder"),
-                color = TextMuted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.clickable(onClick = onSetLyricsFolder).padding(10.dp),
             )
         }
@@ -1233,7 +1230,7 @@ private fun LyricsPage(
                 ) {
                     Text(
                         tx(origin.label),
-                        color = TextPrimary,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 10.sp,
                         modifier = Modifier.clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.08f))
@@ -1242,7 +1239,7 @@ private fun LyricsPage(
                     )
                     Text(
                         tx(if (folderConfigured) "Lyrics folder ready" else "Set Lyrics Folder"),
-                        color = TextMuted,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.clickable(onClick = onSetLyricsFolder).padding(5.dp),
                         fontSize = 10.sp,
                     )
@@ -1268,7 +1265,7 @@ private fun LyricsPage(
                     }
                     Text(
                         tx("Reset lyrics"),
-                        color = TextMuted,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.clickable { showResetConfirmation = true }.padding(horizontal = 5.dp, vertical = 4.dp),
                         fontSize = 10.sp,
                     )
@@ -1290,20 +1287,20 @@ private fun LyricsPage(
                     if (synced) {
                         Text(
                             "−0.5s",
-                            color = TextPrimary,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.clickable { onOffset(offsetMs - 500L) }.padding(7.dp),
                             fontSize = 11.sp,
                             style = TextStyle(textDirection = TextDirection.Ltr),
                         )
                         Text(
                             ltrIsolate("%+.1fs".format(java.util.Locale.US, offsetMs / 1_000f)),
-                            color = TextMuted,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 11.sp,
                             style = TextStyle(textDirection = TextDirection.Ltr),
                         )
                         Text(
                             "+0.5s",
-                            color = TextPrimary,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.clickable { onOffset(offsetMs + 500L) }.padding(7.dp),
                             fontSize = 11.sp,
                             style = TextStyle(textDirection = TextDirection.Ltr),
@@ -1311,12 +1308,12 @@ private fun LyricsPage(
                     }
                     Text(
                         "A−",
-                        color = TextPrimary,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.clickable { onFontScale((fontScale - 0.1f).coerceAtLeast(0.8f)) }.padding(6.dp),
                     )
                     Text(
                         "A+",
-                        color = TextPrimary,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.clickable { onFontScale((fontScale + 0.1f).coerceAtMost(1.5f)) }.padding(6.dp),
                     )
                 }
@@ -1481,10 +1478,10 @@ private fun TapToSyncDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                 if (lineIndex < plainLines.size) "${lineIndex + 1} / ${plainLines.size}" else tx("All lines synced"),
-                color = TextMuted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Text(formatTime(positionMs), color = TextPrimary, style = TextStyle(textDirection = TextDirection.Ltr))
+                Text(formatTime(positionMs), color = MaterialTheme.colorScheme.onSurface, style = TextStyle(textDirection = TextDirection.Ltr))
                 }
                 if (lineIndex < plainLines.size) {
                 OutlinedTextField(
