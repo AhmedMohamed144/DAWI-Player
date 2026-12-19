@@ -32,8 +32,46 @@ data class LocalBeamTrack(
 
 data class BeamTrackMatch(val remote: BeamTrack, val localMediaId: Long?)
 
+data class BeamDiscoveryAnnouncement(
+    val sessionId: String,
+    val deviceName: String,
+    val playlistName: String,
+    val trackCount: Int,
+    val port: Int,
+)
+
 object DawiBeamProtocol {
     private const val HEADER = "DAWI-BEAM/1"
+    private const val DISCOVERY_HEADER = "DAWI-BEAM-DISCOVER/1"
+    const val NSD_SERVICE_TYPE = "_dawibeam._tcp."
+    const val DISCOVERY_UDP_PORT = 45821
+
+    fun encodeDiscoveryPacket(announcement: BeamDiscoveryAnnouncement): ByteArray = listOf(
+        DISCOVERY_HEADER,
+        field(announcement.sessionId),
+        field(announcement.deviceName),
+        field(announcement.playlistName),
+        announcement.trackCount.coerceAtLeast(0).toString(),
+        announcement.port.toString(),
+    ).joinToString("\t").toByteArray(Charsets.UTF_8)
+
+    fun decodeDiscoveryPacket(bytes: ByteArray, length: Int = bytes.size): BeamDiscoveryAnnouncement? {
+        if (length <= 0 || length > 2048) return null
+        val text = String(bytes, 0, length, Charsets.UTF_8)
+        val parts = text.split('\t')
+        if (parts.size != 6 || parts[0] != DISCOVERY_HEADER) return null
+        val port = parts[5].toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
+        val trackCount = parts[4].toIntOrNull()?.takeIf { it >= 0 } ?: return null
+        return runCatching {
+            BeamDiscoveryAnnouncement(
+                sessionId = unfield(parts[1]).takeIf(String::isNotBlank) ?: return null,
+                deviceName = unfield(parts[2]).ifBlank { "DAWI Device" },
+                playlistName = unfield(parts[3]),
+                trackCount = trackCount,
+                port = port,
+            )
+        }.getOrNull()
+    }
 
     fun normalizeManifestAddress(value: String): String? {
         val input = value.trim()

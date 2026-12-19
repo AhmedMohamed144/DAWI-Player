@@ -6,12 +6,29 @@ import android.content.Context
 import android.os.Build
 import android.provider.MediaStore
 import java.io.IOException
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.NoRouteToHostException
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.URL
 import java.net.URLEncoder
+import java.net.UnknownHostException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+data class BeamPreview(
+    val endpoint: URI,
+    val auth: String,
+    val manifest: BeamManifest,
+    val coverBytes: ByteArray?,
+    val matches: List<BeamTrackMatch>,
+) {
+    val matchedCount: Int get() = matches.count { it.localMediaId != null }
+    val missingCount: Int get() = matches.count { it.localMediaId == null }
+    val missingBytes: Long
+        get() = matches.filter { it.localMediaId == null }.sumOf { it.remote.sizeBytes.coerceAtLeast(0L) }
+}
 
 data class BeamImportResult(
     val manifest: BeamManifest,
@@ -21,35 +38,43 @@ data class BeamImportResult(
 )
 
 object DawiBeamClient {
-    suspend fun importPlaylist(
+    suspend fun previewPlaylist(
         context: Context,
         manifestUrl: String,
         fallbackCode: String?,
         localEntries: List<com.pulseplay.library.MediaEntry>,
-    ): BeamImportResult = withContext(Dispatchers.IO) {
+    ): BeamPreview = withContext(Dispatchers.IO) {
         val endpoint = DawiBeamProtocol.parseUri(manifestUrl)
-            ?: throw IOException("Enter a valid DAWI Beam address.")
+            ?: throw DawiBeamException(DawiBeamErrorCode.INVALID_ADDRESS, "Enter a valid DAWI Beam address.")
         require(endpoint.path == "/manifest") { "The DAWI Beam address must point to /manifest." }
         val auth = endpoint.rawQuery.orEmpty().split('&').firstOrNull { it.startsWith("token=") }
             ?.substringAfter('=')
             ?.takeIf(String::isNotBlank)
+            ?.let { "token=$it" }
             ?: fallbackCode?.takeIf { it.matches(Regex("\\d{6}")) }?.let {
                 "code=${URLEncoder.encode(it, "UTF-8")}"
             }
-            ?: throw IOException("Enter the six-digit DAWI Beam code.")
-        val manifest = readManifest(endpoint, auth)
+            ?: throw DawiBeamException(DawiBeamErrorCode.INVALID_CODE, DawiBeamNetwork.INVALID_CODE_MESSAGE)
+        val manifest = readManifest(context, endpoint, auth)
         val coverBytes = manifest.coverBase64?.let { encoded ->
-            require(encoded.length <= 12 * 1024 * 1024) { "The playlist cover is too large." }
+            if (encoded.length > 12 * 1024 * 1024) {
+                throw DawiBeamException(DawiBeamErrorCode.COVER_INVALID, "The playlist cover is too large.")
+            }
             val decoded = try {
                 android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
             } catch (error: IllegalArgumentException) {
-                throw IOException("The playlist cover is invalid.", error)
+                throw DawiBeamException(DawiBeamErrorCode.COVER_INVALID, "The playlist cover is invalid.", error)
             }
-            require(decoded.size <= 8 * 1024 * 1024) { "The playlist cover is too large." }
+            if (decoded.size > 8 * 1024 * 1024) {
+                throw DawiBeamException(DawiBeamErrorCode.COVER_INVALID, "The playlist cover is too large.")
+            }
             val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             android.graphics.BitmapFactory.decodeByteArray(decoded, 0, decoded.size, bounds)
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                throw IOException("The playlist cover is not a supported image.")
+                throw DawiBeamException(
+                    DawiBeamErrorCode.COVER_INVALID,
+                    "The playlist cover is not a supported image.",
+                )
             }
             decoded
         }
@@ -59,31 +84,66 @@ object DawiBeamClient {
                 LocalBeamTrack(it.id, it.title, it.artist, it.durationMs)
             },
         )
+        BeamPreview(endpoint, auth, manifest, coverBytes, localMatches)
+    }
+
+    suspend fun transferPreview(
+        context: Context,
+        preview: BeamPreview,
+        localEntries: List<com.pulseplay.library.MediaEntry>,
+        onProgress: (done: Int, total: Int, currentTitle: String) -> Unit = { _, _, _ -> },
+    ): BeamImportResult = withContext(Dispatchers.IO) {
         val localById = localEntries.associateBy(com.pulseplay.library.MediaEntry::id)
-        val ordered = ArrayList<com.pulseplay.library.MediaEntry>(manifest.tracks.size)
+        val ordered = ArrayList<com.pulseplay.library.MediaEntry>(preview.manifest.tracks.size)
+        val totalToDownload = preview.missingCount
+        var downloaded = 0
         var transferred = 0L
-        localMatches.forEach { match ->
+        preview.matches.forEach { match ->
             val existing = match.localMediaId?.let(localById::get)
             if (existing != null) {
                 ordered += existing
             } else {
-                val imported = downloadTrack(context, endpoint, auth, match.remote)
+                onProgress(downloaded, totalToDownload, match.remote.title)
+                val imported = downloadTrack(context, preview.endpoint, preview.auth, match.remote)
                 ordered += imported
+                downloaded++
                 transferred += match.remote.sizeBytes.coerceAtLeast(0L)
+                onProgress(downloaded, totalToDownload, match.remote.title)
             }
         }
-        BeamImportResult(manifest, ordered, transferred, coverBytes)
+        BeamImportResult(preview.manifest, ordered, transferred, preview.coverBytes)
     }
 
-    private fun readManifest(endpoint: URI, auth: String): BeamManifest {
+    suspend fun importPlaylist(
+        context: Context,
+        manifestUrl: String,
+        fallbackCode: String?,
+        localEntries: List<com.pulseplay.library.MediaEntry>,
+    ): BeamImportResult {
+        val preview = previewPlaylist(context, manifestUrl, fallbackCode, localEntries)
+        return transferPreview(context, preview, localEntries)
+    }
+
+    private fun readManifest(context: Context, endpoint: URI, auth: String): BeamManifest {
         val url = URL("${endpoint.scheme}://${endpoint.authority}/manifest?$auth")
-        val connection = url.openConnection() as HttpURLConnection
-        connection.connectTimeout = 10_000
-        connection.readTimeout = 20_000
+        val connection = DawiBeamNetwork.openConnection(context, url)
+        connection.connectTimeout = 6_000
+        connection.readTimeout = 15_000
         connection.requestMethod = "GET"
         return try {
-            if (connection.responseCode !in 200..299) {
-                throw IOException("DAWI Beam returned HTTP ${connection.responseCode}.")
+            val code = try {
+                connection.responseCode
+            } catch (error: IOException) {
+                if (isUnreachableLanError(error)) {
+                    throw DawiBeamException(DawiBeamErrorCode.NOT_SAME_LAN, DawiBeamNetwork.NOT_SAME_LAN_MESSAGE, error)
+                }
+                throw error
+            }
+            if (code == HttpURLConnection.HTTP_FORBIDDEN) {
+                throw DawiBeamException(DawiBeamErrorCode.INVALID_CODE, DawiBeamNetwork.INVALID_CODE_MESSAGE)
+            }
+            if (code !in 200..299) {
+                throw IOException("DAWI Beam returned HTTP $code.")
             }
             DawiBeamProtocol.decodeManifest(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
         } finally {
@@ -117,12 +177,28 @@ object DawiBeamClient {
         val resourceUrl = URL(
             "${endpoint.scheme}://${endpoint.authority}/track/${track.index}?$auth",
         )
-        val connection = resourceUrl.openConnection() as HttpURLConnection
-        connection.connectTimeout = 10_000
+        val connection = try {
+            DawiBeamNetwork.openConnection(context, resourceUrl)
+        } catch (error: Exception) {
+            context.contentResolver.delete(destination, null, null)
+            throw error
+        }
+        connection.connectTimeout = 6_000
         connection.readTimeout = 30_000
         connection.requestMethod = "GET"
         try {
-            if (connection.responseCode !in 200..299) {
+            val code = try {
+                connection.responseCode
+            } catch (error: IOException) {
+                if (isUnreachableLanError(error)) {
+                    throw DawiBeamException(DawiBeamErrorCode.NOT_SAME_LAN, DawiBeamNetwork.NOT_SAME_LAN_MESSAGE, error)
+                }
+                throw error
+            }
+            if (code == HttpURLConnection.HTTP_FORBIDDEN) {
+                throw DawiBeamException(DawiBeamErrorCode.INVALID_CODE, DawiBeamNetwork.INVALID_CODE_MESSAGE)
+            }
+            if (code !in 200..299) {
                 throw IOException("DAWI Beam could not provide ${track.displayName}.")
             }
             val output = context.contentResolver.openOutputStream(destination, "w")
@@ -152,4 +228,10 @@ object DawiBeamClient {
             dateAddedSec = System.currentTimeMillis() / 1_000L,
         )
     }
+
+    private fun isUnreachableLanError(error: IOException): Boolean =
+        error is ConnectException ||
+            error is NoRouteToHostException ||
+            error is SocketTimeoutException ||
+            error is UnknownHostException
 }

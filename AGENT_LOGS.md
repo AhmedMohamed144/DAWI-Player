@@ -167,3 +167,12 @@
 - Verification: `.\gradlew.bat --no-daemon :app:assembleDebug testDebugUnitTest` **BUILD SUCCESSFUL**; 39 tests pass (0 failures, 0 errors).
 - Merged debug manifest audit: `RECORD_AUDIO` and `SYSTEM_ALERT_WINDOW` are absent; `networkSecurityConfig="@xml/network_security_config"` is present. No new dependencies or permissions added; KAPT retained and all top-level `@Composable` functions stay at <= 8 parameters.
 - APK: `app\build\outputs\apk\debug\app-debug.apk`, **22,661,431 bytes**, package `com.dawi.player`.
+
+## 2026-12-19 - DAWI Beam LAN binding, discovery, and portrait QR
+
+- Added `DawiBeamNetwork` to bind `DawiBeamClient` HTTP requests and discovery sockets to the active Wi-Fi/Ethernet `Network` (falling back to non-cellular LAN/hotspot interfaces) and keep `DawiBeamServer` off cellular interfaces (`rmnet*`, `ccmni*`, etc.). Surface clear bilingual errors when devices are not on the same LAN or a 6-digit code is rejected; also fixed QR `?token=` query-key preservation in `DawiBeamClient`.
+- Added offline LAN sender discovery (`DawiBeamDiscovery` using `NsdManager` `_dawibeam._tcp.` plus UDP broadcast fallback on port `45821`, announced by `DawiBeamServer`). Replaced manual IP/URL input in `Join with 6-digit code` with a discovered-sender list by device name, 6-digit code prompt on selection, matched vs missing tracks preview summary (`previewPlaylist`/`transferPreview`) before transfer, and live transfer progress.
+- Showed sender device name on the `6-digit code` tab; locked `com.journeyapps.barcodescanner.CaptureActivity` to `portrait` (`tools:replace="android:screenOrientation"`) with `setOrientationLocked(true)` and `setBarcodeImageEnabled(false)`.
+- Added discovery packet and LAN/hotspot interface selection tests in `DawiBeamProtocolTest`. No new dependencies or permissions added; KAPT retained.
+- Verification: `.\gradlew.bat --no-daemon :app:assembleDebug testDebugUnitTest` **BUILD SUCCESSFUL**; 41 tests pass (0 failures, 0 errors).
+- APK: `app\build\outputs\apk\debug\app-debug.apk`, **23,549,911 bytes** (22.46 MB), package `com.dawi.player`.

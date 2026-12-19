@@ -38,9 +38,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.MoreVert
@@ -62,8 +66,10 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,6 +77,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -96,16 +103,24 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pulseplay.data.PlaylistEntity
 import com.pulseplay.data.PlaylistTrackEntity
 import com.pulseplay.library.MediaEntry
+import com.pulseplay.beam.BeamDiscoveredSender
 import com.pulseplay.beam.BeamImportResult
+import com.pulseplay.beam.BeamPreview
 import com.pulseplay.beam.DawiBeamClient
+import com.pulseplay.beam.DawiBeamDiscovery
+import com.pulseplay.beam.DawiBeamErrorCode
+import com.pulseplay.beam.DawiBeamException
+import com.pulseplay.beam.DawiBeamNetwork
 import com.pulseplay.beam.DawiBeamServer
 import com.pulseplay.beam.DawiBeamProtocol
+import java.util.Locale
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.pulseplay.library.isUnknownSentinel
@@ -225,6 +240,14 @@ fun PlaylistScreen(
     val beamStartFailureMessage = tx("Could not start DAWI Beam.")
     val beamReceiveFailureMessage = tx("Could not receive this playlist.")
     val beamInvalidAddressMessage = tx("Enter a valid Beam IP:Port or address.")
+    val beamNotSameLanMessage = tx(DawiBeamNetwork.NOT_SAME_LAN_MESSAGE)
+    val beamInvalidCodeMessage = tx(DawiBeamNetwork.INVALID_CODE_MESSAGE)
+    fun localizeBeamError(error: Throwable, fallback: String): String = when {
+        error is DawiBeamException && error.code == DawiBeamErrorCode.NOT_SAME_LAN -> beamNotSameLanMessage
+        error is DawiBeamException && error.code == DawiBeamErrorCode.INVALID_CODE -> beamInvalidCodeMessage
+        error is DawiBeamException && error.code == DawiBeamErrorCode.INVALID_ADDRESS -> beamInvalidAddressMessage
+        else -> error.message?.takeIf(String::isNotBlank) ?: fallback
+    }
     var showCreateDialog by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<PlaylistEntity?>(null) }
@@ -241,10 +264,15 @@ fun PlaylistScreen(
     var showReceiveDialog by remember { mutableStateOf(false) }
     var showQrImporting by remember { mutableStateOf(false) }
     var senderModeQr by remember(beamSession) { mutableStateOf(true) }
-    var receiveAddress by remember { mutableStateOf("") }
-    var receiveCode by remember { mutableStateOf("") }
-    var receiveBusy by remember { mutableStateOf(false) }
     var receiveError by remember { mutableStateOf<String?>(null) }
+    val scanOptions = remember(beamScanPrompt) {
+        ScanOptions()
+            .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            .setPrompt(beamScanPrompt)
+            .setBeepEnabled(false)
+            .setOrientationLocked(true)
+            .setBarcodeImageEnabled(false)
+    }
     val scanLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
         result.contents?.let { scanned ->
             val endpoint = DawiBeamProtocol.normalizeManifestAddress(scanned)
@@ -253,7 +281,6 @@ fun PlaylistScreen(
                 showQrImporting = false
                 return@let
             }
-            receiveBusy = true
             receiveError = null
             showQrImporting = true
             coroutineScope.launch {
@@ -261,11 +288,9 @@ fun PlaylistScreen(
                     val imported = DawiBeamClient.importPlaylist(context, endpoint, null, localSongs)
                     onBeamImported(imported)
                     showQrImporting = false
-                    receiveBusy = false
                 } catch (error: Exception) {
-                    receiveBusy = false
                     showQrImporting = false
-                    receiveError = error.message ?: beamReceiveFailureMessage
+                    receiveError = localizeBeamError(error, beamReceiveFailureMessage)
                 }
             }
         }
@@ -274,12 +299,7 @@ fun PlaylistScreen(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
-            scanLauncher.launch(
-                ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                    .setPrompt(beamScanPrompt)
-                    .setBeepEnabled(false)
-                    .setOrientationLocked(false),
-            )
+            scanLauncher.launch(scanOptions)
         } else {
             receiveError = cameraPermissionMessage
         }
@@ -293,12 +313,7 @@ fun PlaylistScreen(
     fun scanBeamQr() {
         quranSuggestionVisible = false
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-            scanLauncher.launch(
-                ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                    .setPrompt(beamScanPrompt)
-                    .setBeepEnabled(false)
-                    .setOrientationLocked(false),
-            )
+            scanLauncher.launch(scanOptions)
         } else {
             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
         }
@@ -331,29 +346,7 @@ fun PlaylistScreen(
             } catch (error: Exception) {
                 beamServer?.stop()
                 beamServer = null
-                receiveError = error.message ?: beamStartFailureMessage
-            }
-        }
-    }
-
-    fun importBeamPlaylist() {
-        if (receiveBusy) return
-        val endpoint = DawiBeamProtocol.normalizeManifestAddress(receiveAddress)
-        if (endpoint == null) {
-            receiveError = beamInvalidAddressMessage
-            return
-        }
-        receiveBusy = true
-        receiveError = null
-        coroutineScope.launch {
-            try {
-                val result = DawiBeamClient.importPlaylist(context, endpoint, receiveCode.trim(), localSongs)
-                onBeamImported(result)
-                showReceiveDialog = false
-                receiveBusy = false
-            } catch (error: Exception) {
-                receiveBusy = false
-                receiveError = error.message ?: beamReceiveFailureMessage
+                receiveError = localizeBeamError(error, beamStartFailureMessage)
             }
         }
     }
@@ -393,12 +386,6 @@ fun PlaylistScreen(
         )
     }
     beamSession?.let { session ->
-        val hostEndpoint = remember(session.manifestUrl) {
-            runCatching {
-                val uri = java.net.URI(session.manifestUrl)
-                "${uri.host}:${uri.port}"
-            }.getOrDefault(session.manifestUrl)
-        }
         AlertDialog(
             onDismissRequest = {
                 beamServer?.stop()
@@ -451,11 +438,18 @@ fun PlaylistScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(tx("Beam address"), color = TextMuted, fontSize = 11.sp)
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                Text(hostEndpoint, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            if (session.deviceName.isNotBlank()) {
+                                Text(tx("Device name"), color = TextMuted, fontSize = 11.sp)
+                                Text(
+                                    session.deviceName,
+                                    color = TextPrimary,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(Modifier.height(4.dp))
                             }
-                            Spacer(Modifier.height(4.dp))
                             Text(tx("Fallback code"), color = TextMuted, fontSize = 11.sp)
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 Text(
@@ -489,45 +483,14 @@ fun PlaylistScreen(
         )
     }
     if (showReceiveDialog) {
-        AlertDialog(
-            onDismissRequest = { if (!receiveBusy) showReceiveDialog = false },
-            title = { Text(tx("Join with 6-digit code")) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(tx("Connect both devices to the same Wi-Fi or hotspot."), color = TextMuted, fontSize = 12.sp)
-                    OutlinedTextField(
-                        value = receiveAddress,
-                        onValueChange = { receiveAddress = it },
-                        label = { Text(tx("Beam address")) },
-                        singleLine = true,
-                        enabled = !receiveBusy,
-                        placeholder = { Text(tx("IP address or IP:Port")) },
-                    )
-                    OutlinedTextField(
-                        value = receiveCode,
-                        onValueChange = { receiveCode = it.filter(Char::isDigit).take(6) },
-                        label = { Text(tx("Fallback code")) },
-                        singleLine = true,
-                        enabled = !receiveBusy,
-                    )
-                    if (receiveError != null) {
-                        Text(receiveError!!, color = Color(0xFFFF9D8F), fontSize = 12.sp)
-                    }
-                }
+        JoinBeamDialog(
+            localSongs = localSongs,
+            palette = palette,
+            onImported = { result ->
+                onBeamImported(result)
+                showReceiveDialog = false
             },
-            confirmButton = {
-                TextButton(
-                    onClick = ::importBeamPlaylist,
-                    enabled = !receiveBusy && receiveAddress.isNotBlank() && receiveCode.length == 6,
-                ) {
-                    Text(tx(if (receiveBusy) "Receiving…" else "Receive"))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showReceiveDialog = false }, enabled = !receiveBusy) {
-                    Text(tx("Cancel"))
-                }
-            },
+            onDismiss = { showReceiveDialog = false },
         )
     }
     if (!showReceiveDialog && !showQrImporting && beamSession == null && receiveError != null) {
@@ -696,8 +659,6 @@ fun PlaylistScreen(
             TextButton(
                 onClick = {
                     quranSuggestionVisible = false
-                    receiveAddress = ""
-                    receiveCode = ""
                     receiveError = null
                     showReceiveDialog = true
                 },
@@ -1227,4 +1188,355 @@ fun PlaylistPickerDialog(
         confirmButton = { TextButton(onClick = onCreate) { Text(tx("New playlist")) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel")) } },
     )
+}
+
+private sealed interface JoinBeamStep {
+    data object SelectSender : JoinBeamStep
+    data class EnterCode(val sender: BeamDiscoveredSender) : JoinBeamStep
+    data class Preview(val sender: BeamDiscoveredSender, val preview: BeamPreview) : JoinBeamStep
+    data class Transferring(val done: Int, val total: Int, val title: String) : JoinBeamStep
+}
+
+@Composable
+private fun JoinBeamDialog(
+    localSongs: List<MediaEntry>,
+    palette: PulsePalette,
+    onImported: (BeamImportResult) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val notSameLanText = tx(DawiBeamNetwork.NOT_SAME_LAN_MESSAGE)
+    val invalidCodeText = tx(DawiBeamNetwork.INVALID_CODE_MESSAGE)
+    val invalidAddressText = tx("Enter a valid Beam IP:Port or address.")
+    val receiveFailureText = tx("Could not receive this playlist.")
+    fun mapError(error: Throwable): String = when {
+        error is DawiBeamException && error.code == DawiBeamErrorCode.NOT_SAME_LAN -> notSameLanText
+        error is DawiBeamException && error.code == DawiBeamErrorCode.INVALID_CODE -> invalidCodeText
+        error is DawiBeamException && error.code == DawiBeamErrorCode.INVALID_ADDRESS -> invalidAddressText
+        else -> error.message?.takeIf(String::isNotBlank) ?: receiveFailureText
+    }
+
+    val discovery = remember(context) { DawiBeamDiscovery(context) }
+    val discoveredSenders by discovery.senders.collectAsState()
+    var hasLan by remember { mutableStateOf(DawiBeamNetwork.hasActiveLan(context)) }
+    var step by remember { mutableStateOf<JoinBeamStep>(JoinBeamStep.SelectSender) }
+    var code by remember { mutableStateOf("") }
+    var checking by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(step) {
+        if (step is JoinBeamStep.SelectSender) {
+            hasLan = DawiBeamNetwork.hasActiveLan(context)
+        }
+    }
+
+    DisposableEffect(discovery, step is JoinBeamStep.SelectSender) {
+        if (step is JoinBeamStep.SelectSender) {
+            discovery.start(scope)
+        } else {
+            discovery.stop()
+        }
+        onDispose { discovery.stop() }
+    }
+
+    fun submitCode(sender: BeamDiscoveredSender) {
+        if (checking || code.length != 6) return
+        checking = true
+        errorMessage = null
+        scope.launch {
+            try {
+                val preview = DawiBeamClient.previewPlaylist(context, sender.manifestUrl, code, localSongs)
+                checking = false
+                step = JoinBeamStep.Preview(sender, preview)
+            } catch (error: Exception) {
+                checking = false
+                errorMessage = mapError(error)
+            }
+        }
+    }
+
+    fun startTransfer(preview: BeamPreview) {
+        errorMessage = null
+        step = JoinBeamStep.Transferring(0, preview.missingCount, "")
+        scope.launch {
+            try {
+                val result = DawiBeamClient.transferPreview(context, preview, localSongs) { done, total, title ->
+                    step = JoinBeamStep.Transferring(done, total, title)
+                }
+                onImported(result)
+            } catch (error: Exception) {
+                errorMessage = mapError(error)
+                step = JoinBeamStep.SelectSender
+            }
+        }
+    }
+
+    when (val current = step) {
+        is JoinBeamStep.SelectSender -> {
+            AlertDialog(
+                onDismissRequest = onDismiss,
+                title = { Text(tx("Join with 6-digit code")) },
+                text = {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            if (hasLan) tx("Connect both devices to the same Wi-Fi or hotspot.") else notSameLanText,
+                            color = if (hasLan) TextMuted else Color(0xFFFF9D8F),
+                            fontSize = 12.sp,
+                        )
+                        if (errorMessage != null) {
+                            Text(errorMessage!!, color = Color(0xFFFF9D8F), fontSize = 12.sp)
+                        }
+                        if (hasLan) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp,
+                                    color = palette.accent,
+                                )
+                                Text(tx("Looking for nearby devices…"), color = TextMuted, fontSize = 12.sp)
+                            }
+                        }
+                        if (discoveredSenders.isEmpty()) {
+                            Column(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Surface).padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(tx("No nearby senders found yet."), color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                Text(tx("Open Share playlist by QR on the other device."), color = TextMuted, fontSize = 11.sp)
+                            }
+                        } else {
+                            Column(
+                                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                discoveredSenders.forEach { sender ->
+                                    Row(
+                                        Modifier.fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Surface)
+                                            .clickable {
+                                                code = ""
+                                                errorMessage = null
+                                                step = JoinBeamStep.EnterCode(sender)
+                                            }
+                                            .padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Devices,
+                                            contentDescription = null,
+                                            tint = palette.accent,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                sender.deviceName,
+                                                color = TextPrimary,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            val subtitle = buildString {
+                                                if (sender.playlistName.isNotBlank()) append(sender.playlistName)
+                                                if (sender.trackCount > 0) {
+                                                    if (isNotEmpty()) append(" · ")
+                                                    append(trackCountLabel(sender.trackCount))
+                                                }
+                                            }
+                                            if (subtitle.isNotBlank()) {
+                                                Text(
+                                                    subtitle,
+                                                    color = TextMuted,
+                                                    fontSize = 11.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel")) } },
+            )
+        }
+        is JoinBeamStep.EnterCode -> {
+            AlertDialog(
+                onDismissRequest = { if (!checking) onDismiss() },
+                title = { Text(current.sender.deviceName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (current.sender.playlistName.isNotBlank()) {
+                            Text(current.sender.playlistName, color = palette.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        }
+                        Text(tx("Enter the 6-digit code shown on the sender."), color = TextMuted, fontSize = 12.sp)
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            OutlinedTextField(
+                                value = code,
+                                onValueChange = { code = it.filter(Char::isDigit).take(6) },
+                                label = { Text(tx("Fallback code")) },
+                                singleLine = true,
+                                enabled = !checking,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        if (errorMessage != null) {
+                            Text(errorMessage!!, color = Color(0xFFFF9D8F), fontSize = 12.sp)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = { submitCode(current.sender) },
+                        enabled = !checking && code.length == 6,
+                    ) {
+                        Text(tx(if (checking) "Checking…" else "Continue"))
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            errorMessage = null
+                            step = JoinBeamStep.SelectSender
+                        },
+                        enabled = !checking,
+                    ) { Text(tx("Back")) }
+                },
+            )
+        }
+        is JoinBeamStep.Preview -> {
+            val preview = current.preview
+            val missingBytesLabel = formatBeamBytes(preview.missingBytes)
+            AlertDialog(
+                onDismissRequest = onDismiss,
+                title = { Text(preview.manifest.playlistName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                text = {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(
+                                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Surface).padding(10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(preview.matchedCount.toString(), color = Color(0xFF7BE0AD), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                Text(tx("Already on device"), color = TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Column(
+                                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Surface).padding(10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(preview.missingCount.toString(), color = palette.accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    if (preview.missingCount > 0 && missingBytesLabel != null) {
+                                        "${tx("To transfer")} ($missingBytesLabel)"
+                                    } else {
+                                        tx("To transfer")
+                                    },
+                                    color = TextMuted,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (preview.missingCount == 0) {
+                            Text(tx("No tracks need to be downloaded."), color = TextMuted, fontSize = 12.sp)
+                        }
+                        Column(
+                            Modifier.fillMaxWidth().heightIn(max = 200.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            preview.matches.forEach { match ->
+                                val isMatched = match.localMediaId != null
+                                Row(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Surface).padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = if (isMatched) Icons.Rounded.CheckCircle else Icons.Rounded.Download,
+                                        contentDescription = null,
+                                        tint = if (isMatched) Color(0xFF7BE0AD) else palette.accent,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            match.remote.title,
+                                            color = TextPrimary,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            if (isMatched) tx("On device") else tx("Will transfer"),
+                                            color = TextMuted,
+                                            fontSize = 10.sp,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { startTransfer(preview) }) {
+                        Text(tx(if (preview.missingCount == 0) "Import" else "Transfer"))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        errorMessage = null
+                        step = JoinBeamStep.SelectSender
+                    }) { Text(tx("Back")) }
+                },
+            )
+        }
+        is JoinBeamStep.Transferring -> {
+            val fraction = if (current.total > 0) current.done.toFloat() / current.total.toFloat() else 1f
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text(tx("Transferring…")) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LinearProgressIndicator(
+                            progress = { fraction.coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = palette.accent,
+                        )
+                        if (current.total > 0) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text("${current.done} / ${current.total}", color = TextMuted, fontSize = 12.sp)
+                            }
+                        }
+                        if (current.title.isNotBlank()) {
+                            Text(current.title, color = TextPrimary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                },
+                confirmButton = {},
+            )
+        }
+    }
+}
+
+private fun formatBeamBytes(bytes: Long): String? {
+    if (bytes <= 0L) return null
+    val kb = bytes / 1024.0
+    if (kb < 1024.0) return String.format(Locale.US, "%.0f KB", kb)
+    return String.format(Locale.US, "%.1f MB", kb / 1024.0)
 }

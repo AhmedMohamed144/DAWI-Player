@@ -3,6 +3,9 @@ package com.pulseplay.beam
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.os.Build
 import android.util.Base64
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
@@ -10,21 +13,21 @@ import com.pulseplay.library.MediaEntry
 import java.io.BufferedReader
 import java.io.IOException
 import java.io.InputStreamReader
-import java.net.Inet4Address
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.InetAddress
-import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URI
 import java.net.URLDecoder
 import java.security.SecureRandom
-import java.util.Collections
 import java.util.UUID
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -32,6 +35,7 @@ data class DawiBeamSession(
     val manifestUrl: String,
     val fallbackCode: String,
     val qrBitmap: Bitmap,
+    val deviceName: String = "",
 )
 
 class DawiBeamServer(
@@ -40,34 +44,107 @@ class DawiBeamServer(
     private val entries: List<MediaEntry>,
     private val coverBytes: ByteArray? = null,
 ) {
+    private val sessionId = UUID.randomUUID().toString().replace("-", "").take(12)
     private val token = UUID.randomUUID().toString().replace("-", "")
     private val fallbackCode = "%06d".format(SecureRandom().nextInt(1_000_000))
+    private val deviceName = DawiBeamNetwork.localDeviceName(context)
+    private val nsdManager = context.getSystemService(Context.NSD_SERVICE) as? NsdManager
+    private var registrationListener: NsdManager.RegistrationListener? = null
     private var socket: ServerSocket? = null
     private var serverJob: Job? = null
+    private var beaconJob: Job? = null
     private var timeoutJob: Job? = null
 
     suspend fun start(scope: CoroutineScope): DawiBeamSession = withContext(Dispatchers.IO) {
         check(socket == null) { "DAWI Beam server is already running." }
+        val address = DawiBeamNetwork.findLocalLanAddress(context)
         val listener = ServerSocket(0, 8, InetAddress.getByName("0.0.0.0"))
         listener.soTimeout = 60_000
         socket = listener
-        val address = localAddress()
         val manifestUrl = "http://$address:${listener.localPort}/manifest?token=$token"
         serverJob = scope.launch(Dispatchers.IO) { serve(listener) }
+        registerNsd(listener.localPort)
+        beaconJob = scope.launch(Dispatchers.IO) { broadcastLoop(listener.localPort) }
         timeoutJob = scope.launch {
             delay(5 * 60_000L)
             stop()
         }
-        DawiBeamSession(manifestUrl, fallbackCode, makeQr(manifestUrl))
+        DawiBeamSession(manifestUrl, fallbackCode, makeQr(manifestUrl), deviceName)
     }
 
     fun stop() {
         timeoutJob?.cancel()
         timeoutJob = null
+        beaconJob?.cancel()
+        beaconJob = null
+        unregisterNsd()
         serverJob?.cancel()
         serverJob = null
-        socket?.close()
+        runCatching { socket?.close() }
         socket = null
+    }
+
+    private fun registerNsd(port: Int) {
+        val manager = nsdManager ?: return
+        val safeName = deviceName.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().take(28).ifEmpty { "Device" }
+        val info = NsdServiceInfo().apply {
+            serviceName = "DAWI-$safeName-${sessionId.take(4)}"
+            serviceType = DawiBeamProtocol.NSD_SERVICE_TYPE
+            setPort(port)
+            setAttribute("sid", sessionId)
+            setAttribute("name", deviceName.take(48))
+            setAttribute("playlist", playlistName.take(48))
+            setAttribute("count", entries.size.toString())
+            setAttribute("ver", "1")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                DawiBeamNetwork.findLanNetwork(context)?.let { network = it }
+            }
+        }
+        val listener = object : NsdManager.RegistrationListener {
+            override fun onServiceRegistered(serviceInfo: NsdServiceInfo?) = Unit
+            override fun onRegistrationFailed(serviceInfo: NsdServiceInfo?, errorCode: Int) {
+                registrationListener = null
+            }
+            override fun onServiceUnregistered(serviceInfo: NsdServiceInfo?) = Unit
+            override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo?, errorCode: Int) = Unit
+        }
+        registrationListener = listener
+        runCatching {
+            manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
+        }.onFailure {
+            registrationListener = null
+        }
+    }
+
+    private fun unregisterNsd() {
+        val listener = registrationListener ?: return
+        registrationListener = null
+        runCatching { nsdManager?.unregisterService(listener) }
+    }
+
+    private suspend fun broadcastLoop(port: Int) {
+        val payload = DawiBeamProtocol.encodeDiscoveryPacket(
+            BeamDiscoveryAnnouncement(
+                sessionId = sessionId,
+                deviceName = deviceName.take(48),
+                playlistName = playlistName.take(48),
+                trackCount = entries.size,
+                port = port,
+            ),
+        )
+        val socket = runCatching { DatagramSocket().apply { broadcast = true } }.getOrNull() ?: return
+        DawiBeamNetwork.bindSocketToLan(context, socket)
+        socket.use { udp ->
+            while (coroutineContext.isActive && this@DawiBeamServer.socket != null) {
+                val targets = DawiBeamNetwork.broadcastTargets(context)
+                for (target in targets) {
+                    runCatching {
+                        udp.send(DatagramPacket(payload, payload.size, target, DawiBeamProtocol.DISCOVERY_UDP_PORT))
+                    }
+                }
+                delay(2_000L)
+            }
+        }
     }
 
     private suspend fun serve(listener: ServerSocket) {
@@ -216,18 +293,6 @@ class DawiBeamServer(
         )
         output.write(body)
         output.flush()
-    }
-
-    private fun localAddress(): String {
-        val interfaces = NetworkInterface.getNetworkInterfaces()
-            ?: throw IOException("No network interfaces are available.")
-        val address = Collections.list(interfaces)
-            .filter { it.isUp && !it.isLoopback }
-            .flatMap { Collections.list(it.inetAddresses) }
-            .filterIsInstance<Inet4Address>()
-            .firstOrNull { !it.isLoopbackAddress && !it.isLinkLocalAddress }
-            ?: throw IOException("Connect this device to a local network to use DAWI Beam.")
-        return address.hostAddress ?: throw IOException("The local network address is unavailable.")
     }
 
     private fun makeQr(value: String): Bitmap {
