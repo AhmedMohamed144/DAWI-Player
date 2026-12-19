@@ -103,6 +103,10 @@ import com.pulseplay.data.PlaylistEntity
 import com.pulseplay.data.PlaylistRepository
 import com.pulseplay.data.PlaylistTrackEntity
 import com.pulseplay.data.PulsePlayDatabase
+import com.pulseplay.data.TrackStatsEntity
+import com.pulseplay.data.SmartPlaylistRules
+import com.pulseplay.ui.SmartPlaylist
+import com.pulseplay.data.StatsRepository
 import com.pulseplay.playback.LyricLine
 import com.pulseplay.playback.LrcLyrics
 import com.pulseplay.playback.LyricOrigin
@@ -139,6 +143,8 @@ fun PulsePlayApp() {
     var currentVideo by remember { mutableStateOf<MediaEntry?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var settingsSection by remember { mutableStateOf<SettingsSection?>(null) }
+    var showStats by remember { mutableStateOf(false) }
+    var showMemories by remember { mutableStateOf(false) }
     var showPlaylistPicker by remember { mutableStateOf(false) }
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var playlistName by remember { mutableStateOf("") }
@@ -166,6 +172,7 @@ fun PulsePlayApp() {
     var allSongs by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
     var allVideos by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
     var currentEntry by remember { mutableStateOf<MediaEntry?>(null) }
+    var currentFavorite by remember { mutableStateOf(false) }
     var activeQueue by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
     var lyrics by remember { mutableStateOf<List<LyricLine>>(emptyList()) }
     var lyricOrigin by remember { mutableStateOf(LyricOrigin.None) }
@@ -184,6 +191,8 @@ fun PulsePlayApp() {
     val playlistRepository = remember(context) {
         PlaylistRepository(PulsePlayDatabase.get(context))
     }
+    val statsRepository = remember(context) { StatsRepository(context) }
+    var allTrackStats by remember { mutableStateOf<List<TrackStatsEntity>>(emptyList()) }
     val playlists by playlistRepository.observePlaylists().collectAsState(initial = emptyList())
     var playlistPreviews by remember { mutableStateOf<Map<Long, MediaEntry>>(emptyMap()) }
     var playlistSummaries by remember { mutableStateOf<Map<Long, PlaylistSummary>>(emptyMap()) }
@@ -228,6 +237,20 @@ fun PulsePlayApp() {
     }
     val songs = remember(allSongs, libraryFilter) { allSongs.filter { it.passesLibrary(libraryFilter) } }
     val videos = remember(allVideos, libraryFilter) { allVideos.filter { it.passesLibrary(libraryFilter) } }
+    val smartPlaylists = remember(allTrackStats, songs) {
+        val now = System.currentTimeMillis()
+        fun entries(stats: List<TrackStatsEntity>): List<MediaEntry> {
+            val byKey = songs.associateBy(MediaEntry::mediaKey)
+            return stats.mapNotNull { byKey[it.mediaKey] }
+        }
+        listOf(
+            SmartPlaylist("Favorites", entries(SmartPlaylistRules.favorites(allTrackStats))),
+            SmartPlaylist("Recently Played", entries(SmartPlaylistRules.recentlyPlayed(allTrackStats))),
+            SmartPlaylist("Recently Added", entries(SmartPlaylistRules.recentlyAdded(allTrackStats, now))),
+            SmartPlaylist("Most Played", entries(SmartPlaylistRules.mostPlayed(allTrackStats))),
+            SmartPlaylist("Forgotten Gems", entries(SmartPlaylistRules.forgottenGems(allTrackStats, now))),
+        )
+    }
     val folderCounts = remember(allSongs) {
         allSongs.groupingBy(MediaEntry::libraryFolder).eachCount().toSortedMap()
     }
@@ -342,6 +365,10 @@ fun PulsePlayApp() {
                         ),
                     )
                 }
+                withContext(Dispatchers.IO) {
+                    playlistRepository.seedTrackStats(allSongs)
+                    allTrackStats = PulsePlayDatabase.get(context).playlistDao().getAllTrackStats()
+                }
             }
             if (hasVideoPermission) {
                 allVideos = withContext(Dispatchers.IO) {
@@ -362,6 +389,10 @@ fun PulsePlayApp() {
         } catch (error: IllegalStateException) {
             libraryError = "The device media library could not be read: ${error.message ?: "media provider unavailable"}"
         }
+    }
+    LaunchedEffect(currentEntry?.id) {
+        val entry = currentEntry
+        currentFavorite = if (entry != null) playlistRepository.isFavorite(entry) else false
     }
     LaunchedEffect(currentEntry?.id, lyricsTree) {
         val entry = currentEntry ?: run {
@@ -581,13 +612,38 @@ fun PulsePlayApp() {
             currentVideo?.let { video ->
                 VideoPlayerScreen(entry = video, onClose = { currentVideo = null }, palette = palette)
             }
+        } else if (showStats) {
+            if (showMemories) {
+                MemoriesScreen(
+                    snapshot = statsRepository.snapshot(),
+                    unlockMonthly = statsRepository.snapshot().countedPlays >= 40,
+                    unlockAnnual = statsRepository.snapshot().countedPlays >= 300,
+                    palette = palette,
+                    onBack = {
+                        showMemories = false
+                        showStats = true
+                    },
+                )
+            } else {
+                StatsScreen(
+                    repository = statsRepository,
+                    palette = palette,
+                    onBack = { showStats = false },
+                    onMemories = { showMemories = true },
+                )
+            }
         } else if (showSettings) {
             SettingsScreen(
                 section = settingsSection,
                 onBack = {
                     if (settingsSection != null) settingsSection = null else showSettings = false
                 },
-                onNavigate = { settingsSection = it },
+                onNavigate = { section ->
+                    if (section == SettingsSection.Stats) {
+                        showSettings = false
+                        showStats = true
+                    } else settingsSection = section
+                },
                 palette = palette,
                 theme = theme,
                 coverAccent = coverAccent,
@@ -645,6 +701,18 @@ fun PulsePlayApp() {
                 onArabicLanguageChange = {
                     arabicLanguage = it
                     preferences.edit().putBoolean("arabic", it).apply()
+                },
+                lyricsConsent = preferences.getBoolean("lyrics_consent", false),
+                onLyricsConsentChange = { granted ->
+                    preferences.edit().putBoolean("lyrics_consent", granted).apply()
+                },
+                strictOffline = preferences.getBoolean("strict_offline", false),
+                onStrictOfflineChange = { strict ->
+                    preferences.edit().putBoolean("strict_offline", strict).apply()
+                },
+                demoPreview = preferences.getBoolean("memories_demo", false),
+                onDemoPreviewChange = { demo ->
+                    preferences.edit().putBoolean("memories_demo", demo).apply()
                 },
             )
         } else Column(Modifier.fillMaxSize()) {
@@ -706,6 +774,16 @@ fun PulsePlayApp() {
                         lyricOrigin = lyricOrigin,
                         lyricsFolderConfigured = !lyricsTree.isNullOrBlank(),
                         onSetLyricsFolder = { lyricsFolderPicker.launch(null) },
+                        isFavorite = currentFavorite,
+                        onFavorite = { favorite ->
+                            currentEntry?.let { entry ->
+                                scope.launch(Dispatchers.IO) {
+                                    playlistRepository.setFavorite(entry, favorite)
+                                    allTrackStats = PulsePlayDatabase.get(context).playlistDao().getAllTrackStats()
+                                }
+                            }
+                            currentFavorite = favorite
+                        },
                     )
                 } else {
                     Column(Modifier.fillMaxSize()) {
@@ -720,6 +798,10 @@ fun PulsePlayApp() {
                             onSettings = {
                                 settingsSection = null
                                 showSettings = true
+                            },
+                            onStats = {
+                                showMemories = false
+                                showStats = true
                             },
                             accent = palette.accent,
                             secondaryAccent = palette.secondary,
@@ -793,6 +875,10 @@ fun PulsePlayApp() {
                                     }
                                 },
                                 palette = palette,
+                                smartPlaylists = smartPlaylists,
+                                onOpenSmart = { smart ->
+                                    if (smart.tracks.isNotEmpty()) playQueue(smart.tracks, 0)
+                                },
                             )
                         } else {
                             LibraryScreen(

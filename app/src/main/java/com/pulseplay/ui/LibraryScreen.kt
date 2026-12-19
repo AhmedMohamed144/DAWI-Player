@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Button
@@ -97,6 +98,7 @@ fun LibraryHeader(
     onSearchToggle: () -> Unit,
     onQueryChange: (String) -> Unit,
     onSettings: () -> Unit,
+    onStats: () -> Unit = {},
     accent: Color = Color(0xFFE15A45),
     secondaryAccent: Color = Color(0xFFFFB15A),
 ) {
@@ -145,6 +147,9 @@ fun LibraryHeader(
                 Icon(Icons.Rounded.Search, contentDescription = tx("Search"), tint = TextPrimary)
             }
             if (!searchOpen) {
+                androidx.compose.material3.IconButton(onClick = onStats) {
+                    Icon(Icons.AutoMirrored.Rounded.ShowChart, contentDescription = tx("Stats & Memories"), tint = TextMuted)
+                }
                 androidx.compose.material3.IconButton(onClick = onSettings) {
                     Icon(Icons.Rounded.Settings, contentDescription = tx("Settings"), tint = TextMuted)
                 }

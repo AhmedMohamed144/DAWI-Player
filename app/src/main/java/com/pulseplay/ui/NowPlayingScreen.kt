@@ -146,9 +146,11 @@ fun NowPlayingScreen(
     onQueueReorder: (List<MediaEntry>) -> Unit = {},
     onLoadLyrics: () -> Unit,
     onSetLyricsFolder: () -> Unit = {},
+    isFavorite: Boolean = false,
+    onFavorite: (Boolean) -> Unit = {},
 ) {
     var showLyrics by remember { mutableStateOf(false) }
-    var liked by remember(entry?.id) { mutableStateOf(false) }
+    var liked by remember(entry?.id, isFavorite) { mutableStateOf(isFavorite) }
     var skipPulse by remember { mutableStateOf(false) }
     var visualizerStyle by remember { mutableStateOf(VisualizerStyle.GlowRing) }
     var showEffects by remember { mutableStateOf(false) }
@@ -462,7 +464,10 @@ fun NowPlayingScreen(
                             style = TextStyle(textDirection = TextDirection.ContentOrLtr),
                         )
                     }
-                    IconButton(onClick = { liked = !liked }) {
+                    IconButton(onClick = {
+                        liked = !liked
+                        onFavorite(liked)
+                    }) {
                         Icon(
                             if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                             contentDescription = tx(if (liked) "Unlike" else "Like"),

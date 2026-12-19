@@ -74,6 +74,8 @@ import com.pulseplay.ui.theme.pulsePalette
 
 data class PlaylistSummary(val trackCount: Int, val totalDurationMs: Long)
 
+data class SmartPlaylist(val name: String, val tracks: List<MediaEntry>)
+
 @Composable
 fun PlaylistScreen(
     modifier: Modifier = Modifier,
@@ -94,6 +96,8 @@ fun PlaylistScreen(
     onAddTrack: (MediaEntry) -> Unit,
     onRemoveTrack: (PlaylistTrackEntity) -> Unit,
     palette: PulsePalette = pulsePalette(PulseTheme.CoverGlow),
+    smartPlaylists: List<SmartPlaylist> = emptyList(),
+    onOpenSmart: (SmartPlaylist) -> Unit = {},
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
@@ -193,6 +197,25 @@ fun PlaylistScreen(
             }
             if (errorMessage != null) {
                 Text(errorMessage, color = Color(0xFFFF9D8F), modifier = Modifier.padding(vertical = 8.dp))
+            }
+            if (smartPlaylists.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    smartPlaylists.take(5).forEach { smart ->
+                        Text(
+                            tx(smart.name),
+                            color = palette.onAccent(),
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                                .background(palette.accent).combinedClickable(onClick = { onOpenSmart(smart) })
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
             if (playlists.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

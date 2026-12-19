@@ -138,9 +138,16 @@ fun SettingsScreen(
     onLoadLyrics: () -> Unit,
     arabicLanguage: Boolean,
     onArabicLanguageChange: (Boolean) -> Unit,
+    lyricsConsent: Boolean = false,
+    onLyricsConsentChange: (Boolean) -> Unit = {},
+    strictOffline: Boolean = false,
+    onStrictOfflineChange: (Boolean) -> Unit = {},
+    demoPreview: Boolean = false,
+    onDemoPreviewChange: (Boolean) -> Unit = {},
 ) {
     var search by remember { mutableStateOf("") }
     var showOverrideDialog by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     showOverrideDialog.takeIf { it }?.let {
         AlertDialog(
@@ -346,6 +353,29 @@ fun SettingsScreen(
                     }
                 }
                 SettingsSection.Lyrics -> {
+                    SettingsToggleRow(
+                        label = tx("Auto-fetch synced lyrics"),
+                        subtitle = tx("Sends title, artist, album and duration to LRCLIB only with consent."),
+                        checked = lyricsConsent,
+                        accent = palette.accent,
+                        onCheckedChange = onLyricsConsentChange,
+                    )
+                    SettingsToggleRow(
+                        label = tx("Strict Offline Mode"),
+                        subtitle = tx("Guarantees zero network requests."),
+                        checked = strictOffline,
+                        accent = palette.accent,
+                        onCheckedChange = onStrictOfflineChange,
+                    )
+                    ActionRow(
+                        title = tx("Lyrics via LRCLIB (community database)"),
+                        subtitle = "lrclib.net",
+                        icon = Icons.Rounded.Language,
+                        palette = palette,
+                        onClick = {
+                            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://lrclib.net")))
+                        },
+                    )
                     ActionRow(
                         title = tx(if (lyricsFolderConfigured) "Lyrics folder ready" else "Set Lyrics Folder"),
                         subtitle = if (lyricsFolderConfigured) tx("Folder selected") else tx("Choose a folder for local lyrics files."),
@@ -364,7 +394,22 @@ fun SettingsScreen(
                 }
                 SettingsSection.Playback -> PlaceholderPanel("Playback settings are ready for a future update.", Icons.AutoMirrored.Rounded.PlaylistPlay, palette)
                 SettingsSection.Video -> PlaceholderPanel("Video settings are ready for a future update.", Icons.Rounded.Movie, palette)
-                SettingsSection.Stats -> PlaceholderPanel("Stats and listening memories are coming soon.", Icons.AutoMirrored.Rounded.ShowChart, palette)
+                SettingsSection.Stats -> {
+                    ActionRow(
+                        title = tx("Stats & Memories"),
+                        subtitle = tx("Open listening dashboard and story recap."),
+                        icon = Icons.AutoMirrored.Rounded.ShowChart,
+                        palette = palette,
+                        onClick = { /* Navigate through parent */ },
+                    )
+                    SettingsToggleRow(
+                        label = tx("Demo Preview"),
+                        subtitle = tx("Uses deterministic in-memory demo data."),
+                        checked = demoPreview,
+                        accent = palette.accent,
+                        onCheckedChange = onDemoPreviewChange,
+                    )
+                }
                 SettingsSection.Backup -> PlaceholderPanel("Local backup and privacy controls are coming soon.", Icons.Rounded.PrivacyTip, palette)
                 SettingsSection.Language -> {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

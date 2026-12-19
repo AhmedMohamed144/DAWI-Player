@@ -8,6 +8,41 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface PlaylistDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTrackStats(stats: TrackStatsEntity)
+
+    @Insert
+    suspend fun insertPlayEvent(event: PlayEventEntity)
+
+    @Query("SELECT * FROM track_stats WHERE mediaKey = :mediaKey")
+    suspend fun getTrackStats(mediaKey: String): TrackStatsEntity?
+
+    @Query("UPDATE track_stats SET isFavorite = :favorite WHERE mediaKey = :mediaKey")
+    suspend fun setFavorite(mediaKey: String, favorite: Boolean)
+
+    @Query("SELECT * FROM track_stats WHERE isFavorite = 1")
+    fun observeFavorites(): Flow<List<TrackStatsEntity>>
+
+    @Query("SELECT * FROM track_stats WHERE lastPlayedAt IS NOT NULL ORDER BY lastPlayedAt DESC LIMIT 50")
+    suspend fun getRecentlyPlayed(): List<TrackStatsEntity>
+
+    @Query("SELECT * FROM track_stats WHERE dateAddedMs >= :since ORDER BY dateAddedMs DESC")
+    suspend fun getRecentlyAdded(since: Long): List<TrackStatsEntity>
+
+    @Query("SELECT * FROM track_stats ORDER BY playCount DESC LIMIT 50")
+    suspend fun getMostPlayed(): List<TrackStatsEntity>
+
+    @Query("SELECT * FROM track_stats WHERE dateAddedMs > 0 AND dateAddedMs < :addedBefore AND playCount <= 1 AND (lastPlayedAt IS NULL OR lastPlayedAt < :playedBefore)")
+    suspend fun getForgottenGems(addedBefore: Long, playedBefore: Long): List<TrackStatsEntity>
+
+    @Query("SELECT * FROM track_stats")
+    suspend fun getAllTrackStats(): List<TrackStatsEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLyricsCache(cache: LyricsCacheEntity)
+
+    @Query("SELECT * FROM lyrics_cache WHERE mediaKey = :mediaKey")
+    suspend fun getLyricsCache(mediaKey: String): LyricsCacheEntity?
     @Query("SELECT * FROM playlists ORDER BY createdAt DESC")
     fun observePlaylists(): Flow<List<PlaylistEntity>>
 

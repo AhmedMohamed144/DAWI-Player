@@ -53,4 +53,37 @@ class PlaylistRepository(private val database: PulsePlayDatabase) {
 
     suspend fun deletePlaylist(playlistId: Long) =
         dao.deletePlaylist(playlistId)
+
+    suspend fun seedTrackStats(entries: List<MediaEntry>) {
+        database.withTransaction {
+            entries.forEach { entry ->
+                val key = entry.mediaKey
+                val existing = dao.getTrackStats(key)
+                if (existing == null) {
+                    dao.upsertTrackStats(
+                        TrackStatsEntity(
+                            mediaKey = key,
+                            dateAddedMs = entry.dateAddedSec * 1000L,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun setFavorite(entry: MediaEntry, favorite: Boolean) {
+        database.withTransaction {
+            val key = entry.mediaKey
+            val existing = dao.getTrackStats(key)
+            dao.upsertTrackStats(
+                (existing ?: TrackStatsEntity(
+                    mediaKey = key,
+                    dateAddedMs = entry.dateAddedSec * 1000L,
+                )).copy(isFavorite = favorite),
+            )
+        }
+    }
+
+    suspend fun isFavorite(entry: MediaEntry): Boolean =
+        dao.getTrackStats(entry.mediaKey)?.isFavorite == true
 }

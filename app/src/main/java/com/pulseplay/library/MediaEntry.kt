@@ -1,6 +1,7 @@
 package com.pulseplay.library
 
 import android.net.Uri
+import java.security.MessageDigest
 import java.util.Locale
 
 data class MediaEntry(
@@ -16,6 +17,15 @@ data class MediaEntry(
     val fileName: String = "",
     val dateAddedSec: Long = 0L,
 ) {
+    val mediaKey: String
+        get() = if (id > 0L) id.toString() else stableFallbackMediaKey()
+
+    private fun stableFallbackMediaKey(): String {
+        val seed = "volume:$relativePath:$fileName"
+        val digest = MessageDigest.getInstance("SHA-1").digest(seed.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(Locale.US, it) }
+    }
+
     val durationLabel: String
         get() = formatClock(durationMs)
 

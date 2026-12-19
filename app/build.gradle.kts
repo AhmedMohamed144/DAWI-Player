@@ -17,6 +17,12 @@ android {
         versionName = "1.0"
     }
 
+    kapt {
+        arguments {
+            arg("room.schemaLocation", "$projectDir/schemas")
+        }
+    }
+
     buildFeatures {
         compose = true
     }

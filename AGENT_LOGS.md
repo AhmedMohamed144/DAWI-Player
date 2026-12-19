@@ -76,3 +76,13 @@
 - `.\gradlew.bat --no-daemon assembleDebug testDebugUnitTest`: **BUILD SUCCESSFUL**.
 - Merged manifest checks: `INTERNET`, `RECORD_AUDIO`, and `SYSTEM_ALERT_WINDOW` are absent.
 - APK: `app\build\outputs\apk\debug\app-debug.apk`, 21,060,070 bytes.
+
+## 2026-12-19 - Tier-1 stages A, B, and C
+
+- Stage A: bumped Room from v1 to v2 with one additive migration and exported schema `app/schemas/com.pulseplay.data.PulsePlayDatabase/2.json`; added play events, track stats, lyrics cache, EQ profile, WAL/db/shm pre-migration backup, stable MediaStore media keys, wall-clock play counting, favorites, and the five smart playlist rules.
+- Stage B: added stats aggregation and heatmap UI, monthly/annual memories story deck, deterministic in-memory demo data, and PNG share/save support through FileProvider and MediaStore/SAF.
+- Stage C: added opt-in LRCLIB fetching, filename/Arabic cleaning and scoring, cache/negative-cache behavior, strict-offline settings, attribution, privacy documentation, and only `INTERNET` as the new manifest permission. Compose UI is 1.7.6, so `rememberGraphicsLayer`/`toImageBitmap` is available.
+- Added the five requested JVM test classes and retained `LrcLyricsTest`; `18` tests now execute and pass in the combined unit suite.
+- Verification: `.\gradlew.bat --no-daemon assembleDebug testDebugUnitTest` completed **BUILD SUCCESSFUL**.
+- Merged manifest audit: `android.permission.INTERNET` is declared; `RECORD_AUDIO` and `SYSTEM_ALERT_WINDOW` are absent; `com.pulseplay.fileprovider` is registered.
+- APK: `app\build\outputs\apk\debug\app-debug.apk`, 21,451,130 bytes.
