@@ -16,6 +16,9 @@ data class MediaEntry(
     val dataPath: String = "",
     val fileName: String = "",
     val dateAddedSec: Long = 0L,
+    val customCoverPath: String? = null,
+    val albumCoverPath: String? = null,
+    val originalAlbumKey: String? = null,
 ) {
     val mediaKey: String
         get() = if (id > 0L) id.toString() else stableFallbackMediaKey()

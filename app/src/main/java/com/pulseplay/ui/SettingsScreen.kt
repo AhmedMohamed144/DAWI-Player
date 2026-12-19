@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PrivacyTip
@@ -97,6 +99,7 @@ import com.pulseplay.ui.theme.pulsePalette
 import kotlin.math.roundToInt
 import com.pulseplay.BuildConfig
 import com.pulseplay.R
+import com.pulseplay.library.MediaEntry
 
 private const val SUPPORT_URL = "https://github.com/sponsors/AhmedMohamed144"
 
@@ -107,6 +110,7 @@ enum class SettingsSection(val title: String) {
     Playback("Playback"),
     Video("Video"),
     Stats("Stats & Memories"),
+    Notifications("Notifications"),
     Backup("Backup & Privacy"),
     Language("Language & About"),
 }
@@ -123,6 +127,7 @@ private val settingsSearchRegistry = listOf(
     SettingsSearchEntry(SettingsSection.Playback, listOf("Playback", "التشغيل", "playback", "player", "audio", "التشغيل", "المشغل", "الصوت")),
     SettingsSearchEntry(SettingsSection.Video, listOf("Video", "الفيديو", "video", "pip", "الفيديو")),
     SettingsSearchEntry(SettingsSection.Stats, listOf("Stats & Memories", "الإحصاءات والذكريات", "stats", "memories", "listening", "الإحصاءات", "الذكريات", "الاستماع")),
+    SettingsSearchEntry(SettingsSection.Notifications, listOf("Notifications", "الإشعارات", "reminders", "notifications", "تذكيرات", "تنبيهات")),
     SettingsSearchEntry(SettingsSection.Backup, listOf("Backup & Privacy", "النسخ الاحتياطي والخصوصية", "backup", "privacy", "offline", "النسخ الاحتياطي", "الخصوصية", "دون اتصال")),
     SettingsSearchEntry(SettingsSection.Language, listOf("Language & About", "اللغة وحول التطبيق", "language", "about", "english", "arabic", "اللغة", "حول", "العربية", "الإنجليزية")),
 )
@@ -155,6 +160,8 @@ data class SettingsState(
     val hasCustomBackdrop: Boolean,
     val backdropBlur: Int,
     val backdropDim: Int,
+    val hiddenTracks: List<MediaEntry> = emptyList(),
+    val reminderFrequency: String = "off",
 )
 
 data class SettingsCallbacks(
@@ -184,6 +191,8 @@ data class SettingsCallbacks(
     val onClearBackdrop: () -> Unit,
     val onBackdropBlurChange: (Int) -> Unit,
     val onBackdropDimChange: (Int) -> Unit,
+    val onRestoreHiddenTrack: (MediaEntry) -> Unit,
+    val onReminderFrequencyChange: (String) -> Unit,
 )
 
 @Composable
@@ -228,10 +237,13 @@ fun SettingsScreen(
     val onStrictOfflineChange = callbacks.onStrictOfflineChange
     val onDemoPreviewChange = callbacks.onDemoPreviewChange
     var search by remember { mutableStateOf("") }
+    var showDeletedGuide by remember { mutableStateOf(false) }
     var showOverrideDialog by remember { mutableStateOf(false) }
     var pendingIconSelection by remember { mutableStateOf<Int?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val noBrowserMessage = tx("No browser is available to open this link.")
+    val noMediaBrowserMessage = tx("No media browser is available.")
+    val mediaBrowserFailureMessage = tx("Android could not open the media browser.")
 
     pendingIconSelection?.let { icon ->
         AlertDialog(
@@ -245,6 +257,26 @@ fun SettingsScreen(
                 }) { Text(tx("Change")) }
             },
             dismissButton = { TextButton(onClick = { pendingIconSelection = null }) { Text(tx("Cancel")) } },
+        )
+    }
+    if (showDeletedGuide) {
+        AlertDialog(
+            onDismissRequest = { showDeletedGuide = false },
+            title = { Text(tx("Recently deleted")) },
+            text = { Text(tx("Deleted audio is managed by Android. Check the Trash or Recently deleted folder in your Files or Gallery app; DAWI does not retain deleted copies.")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeletedGuide = false
+                    try {
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI))
+                    } catch (error: android.content.ActivityNotFoundException) {
+                        android.widget.Toast.makeText(context, noMediaBrowserMessage, android.widget.Toast.LENGTH_LONG).show()
+                    } catch (error: SecurityException) {
+                        android.widget.Toast.makeText(context, mediaBrowserFailureMessage, android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }) { Text(tx("Open media browser")) }
+            },
+            dismissButton = { TextButton(onClick = { showDeletedGuide = false }) { Text(tx("Close")) } },
         )
     }
 
@@ -442,6 +474,13 @@ fun SettingsScreen(
                 }
                 SettingsSection.Library -> {
                     Text(tx("Minimum audio duration"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    ActionRow(
+                        title = tx("Recently deleted"),
+                        subtitle = tx("Open Android's media trash and restore guidance."),
+                        icon = Icons.Rounded.Delete,
+                        palette = palette,
+                        onClick = { showDeletedGuide = true },
+                    )
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Text(
                             if (minAudioSeconds == 0) tx("Off") else ltrIsolate("${minAudioSeconds}s"),
@@ -488,6 +527,24 @@ fun SettingsScreen(
                         accent = palette.accent,
                         onCheckedChange = onHideWhatsAppVideosChange,
                     )
+                    Text(tx("Hidden files"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    if (state.hiddenTracks.isEmpty()) {
+                        Text(tx("No hidden files."), color = TextMuted, fontSize = 12.sp)
+                    } else {
+                        state.hiddenTracks.forEach { entry ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                    .background(Surface).padding(start = 12.dp, end = 5.dp, top = 7.dp, bottom = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(entry.displayTitle(tx("Untitled media")), color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(entry.displayArtist(tx("Unknown artist")), color = TextMuted, fontSize = 11.sp, maxLines = 1)
+                                }
+                                TextButton(onClick = { callbacks.onRestoreHiddenTrack(entry) }) { Text(tx("Restore")) }
+                            }
+                        }
+                    }
                     Text(tx("Folder manager"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
                     folderCounts.forEach { (folder, count) ->
                         val display = if (folder == "Unknown folder") tx(folder) else folder
@@ -610,6 +667,29 @@ fun SettingsScreen(
                 }
                 SettingsSection.Playback -> PlaceholderPanel("Playback settings are ready for a future update.", Icons.AutoMirrored.Rounded.PlaylistPlay, palette)
                 SettingsSection.Video -> PlaceholderPanel("Video settings are ready for a future update.", Icons.Rounded.Movie, palette)
+                SettingsSection.Notifications -> {
+                    Text(tx("Gentle inactivity reminders"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        tx("A quiet reminder to return to your music, addressed by your saved name."),
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                    )
+                    listOf("off", "3days", "weekly").forEach { frequency ->
+                        ActionRow(
+                            title = tx(
+                                when (frequency) {
+                                    "3days" -> "Every 3 days"
+                                    "weekly" -> "Weekly"
+                                    else -> "Off"
+                                },
+                            ),
+                            subtitle = if (state.reminderFrequency == frequency) tx("Selected") else tx("Tap to set"),
+                            icon = Icons.Rounded.Notifications,
+                            palette = palette,
+                            onClick = { callbacks.onReminderFrequencyChange(frequency) },
+                        )
+                    }
+                }
                 SettingsSection.Stats -> {
                     ActionRow(
                         title = tx("Stats & Memories"),
@@ -792,6 +872,7 @@ private fun SettingsGroupRow(
         SettingsSection.Playback -> Icons.Rounded.Equalizer
         SettingsSection.Video -> Icons.Rounded.Movie
         SettingsSection.Stats -> Icons.AutoMirrored.Rounded.ShowChart
+        SettingsSection.Notifications -> Icons.Rounded.Notifications
         SettingsSection.Backup -> Icons.Rounded.PrivacyTip
         SettingsSection.Language -> Icons.Rounded.Language
     }
@@ -832,6 +913,7 @@ private fun sectionStatus(
     SettingsSection.Playback -> tx("Audio player")
     SettingsSection.Video -> tx("PiP, gestures & orientation")
     SettingsSection.Stats -> statsSummary
+    SettingsSection.Notifications -> tx("Gentle inactivity reminders")
     SettingsSection.Backup -> tx("Tracks stay on this device")
     SettingsSection.Language -> tx(if (arabicLanguage) "العربية" else "English")
 }

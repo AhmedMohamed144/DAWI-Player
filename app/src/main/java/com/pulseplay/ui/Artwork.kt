@@ -3,6 +3,8 @@ package com.pulseplay.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
+import android.os.Build
+import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -34,6 +36,11 @@ import kotlinx.coroutines.withContext
 data class CoverPalette(val bitmap: Bitmap?, val accent: Color)
 
 private val FallbackAccent = Color(0xFFE15A45)
+private const val ARTWORK_MAX_EDGE = 512
+private val coverCache = object : LruCache<String, CoverPalette>(4 * 1024) {
+    override fun sizeOf(key: String, value: CoverPalette): Int =
+        (value.bitmap?.allocationByteCount?.div(1024) ?: 1).coerceAtLeast(1)
+}
 
 @Composable
 fun Artwork(
@@ -44,11 +51,23 @@ fun Artwork(
     onAccent: (Color) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val cacheKey = buildString {
+        append(entry?.uri)
+        listOfNotNull(entry?.customCoverPath, entry?.albumCoverPath).forEach { path ->
+            val file = java.io.File(path)
+            append(':').append(path).append(':').append(file.lastModified())
+        }
+        append(':').append(accent)
+    }
     val cover by produceState(
         initialValue = CoverPalette(null, accent),
-        key1 = entry?.uri,
+        key1 = cacheKey,
     ) {
-        value = withContext(Dispatchers.IO) { loadCover(context, entry, accent) }
+        value = withContext(Dispatchers.IO) {
+            coverCache.get(cacheKey) ?: loadCover(context, entry, accent).also {
+                coverCache.put(cacheKey, it)
+            }
+        }
     }
     LaunchedEffect(cover.accent) { onAccent(cover.accent) }
     val bitmap = cover.bitmap
@@ -79,15 +98,30 @@ fun Artwork(
 
 private fun loadCover(context: android.content.Context, entry: MediaEntry?, fallback: Color): CoverPalette {
     if (entry == null) return CoverPalette(null, fallback)
+    listOfNotNull(entry.customCoverPath, entry.albumCoverPath).distinct().forEach { customPath ->
+        val customFile = java.io.File(customPath)
+        if (customFile.isFile) {
+            val bitmap = BitmapFactory.decodeFile(customFile.absolutePath)?.scaledToArtworkBounds()
+            if (bitmap != null) return CoverPalette(bitmap, bitmap.sampleAccent())
+        }
+    }
     val retriever = MediaMetadataRetriever()
     return try {
         retriever.setDataSource(context, entry.uri)
         val bytes = retriever.embeddedPicture
         val bitmap = if (bytes != null) {
-            val options = BitmapFactory.Options().apply { inSampleSize = 4 }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            decodeBounded(bytes)
         } else if (entry.isVideo) {
-            retriever.getFrameAtTime(0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                retriever.getScaledFrameAtTime(
+                    0L,
+                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                    ARTWORK_MAX_EDGE,
+                    ARTWORK_MAX_EDGE,
+                )
+            } else {
+                retriever.getFrameAtTime(0L)?.scaledToArtworkBounds()
+            }
         } else {
             null
         }
@@ -99,6 +133,33 @@ private fun loadCover(context: android.content.Context, entry: MediaEntry?, fall
     } finally {
         retriever.release()
     }
+}
+
+private fun decodeBounded(bytes: ByteArray): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sampleSize = 1
+    while (
+        bounds.outWidth / sampleSize > ARTWORK_MAX_EDGE ||
+        bounds.outHeight / sampleSize > ARTWORK_MAX_EDGE
+    ) {
+        sampleSize *= 2
+    }
+    return BitmapFactory.decodeByteArray(
+        bytes,
+        0,
+        bytes.size,
+        BitmapFactory.Options().apply { inSampleSize = sampleSize },
+    )?.scaledToArtworkBounds()
+}
+
+private fun Bitmap.scaledToArtworkBounds(): Bitmap {
+    if (width <= ARTWORK_MAX_EDGE && height <= ARTWORK_MAX_EDGE) return this
+    val scale = minOf(ARTWORK_MAX_EDGE / width.toFloat(), ARTWORK_MAX_EDGE / height.toFloat())
+    val scaled = Bitmap.createScaledBitmap(this, (width * scale).toInt(), (height * scale).toInt(), true)
+    if (scaled !== this) recycle()
+    return scaled
 }
 
 private fun Bitmap.sampleAccent(): Color {

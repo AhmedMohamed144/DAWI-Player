@@ -2,7 +2,19 @@
 
 package com.pulseplay.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.media.MediaMetadataRetriever
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -37,11 +49,13 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.QrCode
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -55,10 +69,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.animateDpAsState
@@ -70,6 +86,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.content.ContextCompat
+import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.LayoutDirection
@@ -80,6 +100,11 @@ import androidx.compose.ui.unit.sp
 import com.pulseplay.data.PlaylistEntity
 import com.pulseplay.data.PlaylistTrackEntity
 import com.pulseplay.library.MediaEntry
+import com.pulseplay.beam.BeamImportResult
+import com.pulseplay.beam.DawiBeamClient
+import com.pulseplay.beam.DawiBeamServer
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import com.pulseplay.library.isUnknownSentinel
 import com.pulseplay.ui.theme.Elevated
 import com.pulseplay.ui.theme.Ink
@@ -89,6 +114,9 @@ import com.pulseplay.ui.theme.TextPrimary
 import com.pulseplay.ui.theme.PulsePalette
 import com.pulseplay.ui.theme.PulseTheme
 import com.pulseplay.ui.theme.pulsePalette
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class PlaylistSummary(val trackCount: Int, val totalDurationMs: Long)
 
@@ -106,6 +134,8 @@ data class PlaylistScreenState(
     val smartPlaylists: List<SmartPlaylist>,
     val trackPreviews: Map<Long, List<String>> = emptyMap(),
     val quranSuggestions: List<MediaEntry> = emptyList(),
+    val localSongs: List<MediaEntry> = emptyList(),
+    val playlistCovers: Map<Long, String> = emptyMap(),
 )
 
 data class PlaylistScreenCallbacks(
@@ -121,11 +151,12 @@ data class PlaylistScreenCallbacks(
     val onRemoveTrack: (PlaylistTrackEntity) -> Unit,
     val onOpenSmart: (SmartPlaylist) -> Unit,
     val onCreateQuran: (List<MediaEntry>) -> Unit,
-    val onDismissQuranSuggestion: () -> Unit,
+    val onBeamImported: (BeamImportResult) -> Unit,
 )
 
 private data class PlaylistTrackRowState(
     val track: PlaylistTrackEntity,
+    val entry: MediaEntry,
     val index: Int,
     val accent: Color,
     val isDragging: Boolean,
@@ -159,6 +190,7 @@ fun PlaylistScreen(
     val smartPlaylists = state.smartPlaylists
     val trackPreviews = state.trackPreviews
     val quranSuggestions = state.quranSuggestions
+    val playlistCovers = state.playlistCovers
     val onCreate = callbacks.onCreate
     val onOpen = callbacks.onOpen
     val onBack = callbacks.onBack
@@ -171,7 +203,24 @@ fun PlaylistScreen(
     val onRemoveTrack = callbacks.onRemoveTrack
     val onOpenSmart = callbacks.onOpenSmart
     val onCreateQuran = callbacks.onCreateQuran
-    val onDismissQuranSuggestion = callbacks.onDismissQuranSuggestion
+    val onBeamImported = callbacks.onBeamImported
+    val localSongs = state.localSongs
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    fun localEntry(track: PlaylistTrackEntity, album: String): MediaEntry =
+        localSongs.firstOrNull { it.id == track.mediaId } ?: MediaEntry(
+            id = track.mediaId,
+            uri = Uri.parse(track.uri),
+            title = track.title,
+            artist = track.artist,
+            album = album,
+            durationMs = track.durationMs,
+        )
+    val beamScanPrompt = tx("Scan DAWI Beam QR")
+    val cameraPermissionMessage = tx("Camera permission is needed to scan a DAWI Beam QR.")
+    val addTracksBeforeShareMessage = tx("Add tracks before sharing this playlist.")
+    val beamStartFailureMessage = tx("Could not start DAWI Beam.")
+    val beamReceiveFailureMessage = tx("Could not receive this playlist.")
     var showCreateDialog by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<PlaylistEntity?>(null) }
@@ -183,7 +232,103 @@ fun PlaylistScreen(
     var selectedQuranIds by remember(quranSuggestions) {
         mutableStateOf<Set<Long>>(quranSuggestions.mapTo(mutableSetOf(), MediaEntry::id))
     }
+    var beamServer by remember { mutableStateOf<DawiBeamServer?>(null) }
+    var beamSession by remember { mutableStateOf<com.pulseplay.beam.DawiBeamSession?>(null) }
+    var showReceiveDialog by remember { mutableStateOf(false) }
+    var receiveAddress by remember { mutableStateOf("") }
+    var receiveCode by remember { mutableStateOf("") }
+    var receiveBusy by remember { mutableStateOf(false) }
+    var receiveError by remember { mutableStateOf<String?>(null) }
+    val scanLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
+        result.contents?.let { scanned ->
+            receiveAddress = scanned
+            receiveCode = ""
+            receiveError = null
+            showReceiveDialog = true
+        }
+    }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            scanLauncher.launch(
+                ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                    .setPrompt(beamScanPrompt)
+                    .setBeepEnabled(false)
+                    .setOrientationLocked(false),
+            )
+        } else {
+            receiveError = cameraPermissionMessage
+            showReceiveDialog = true
+        }
+    }
     val displayedTracks = dragOrder ?: tracks
+
+    DisposableEffect(beamServer) {
+        onDispose { beamServer?.stop() }
+    }
+
+    fun scanBeamQr() {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            scanLauncher.launch(
+                ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                    .setPrompt(beamScanPrompt)
+                    .setBeepEnabled(false)
+                    .setOrientationLocked(false),
+            )
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    fun startBeamServer(playlist: PlaylistEntity, playlistTracks: List<PlaylistTrackEntity>) {
+        val entries = playlistTracks.map { track ->
+            MediaEntry(
+                id = track.mediaId,
+                uri = Uri.parse(track.uri),
+                title = track.title,
+                artist = track.artist,
+                album = playlist.name,
+                durationMs = track.durationMs,
+            )
+        }
+        if (entries.isEmpty()) {
+            receiveError = addTracksBeforeShareMessage
+            return
+        }
+        coroutineScope.launch {
+            try {
+                beamServer?.stop()
+                val coverBytes = withContext(Dispatchers.IO) {
+                    buildBeamPlaylistCover(context, playlistCovers[playlist.id], playlistTracks, localSongs)
+                }
+                val server = DawiBeamServer(context, playlist.name, entries, coverBytes)
+                beamServer = server
+                beamSession = server.start(coroutineScope)
+            } catch (error: Exception) {
+                beamServer?.stop()
+                beamServer = null
+                receiveError = error.message ?: beamStartFailureMessage
+            }
+        }
+    }
+
+    fun importBeamPlaylist() {
+        if (receiveBusy) return
+        receiveBusy = true
+        receiveError = null
+        coroutineScope.launch {
+            try {
+                val result = DawiBeamClient.importPlaylist(context, receiveAddress.trim(), receiveCode.trim(), localSongs)
+                onBeamImported(result)
+                showReceiveDialog = false
+                receiveBusy = false
+            } catch (error: Exception) {
+                receiveBusy = false
+                receiveError = error.message ?: beamReceiveFailureMessage
+            }
+        }
+    }
 
     LaunchedEffect(tracks, dragOrder, draggingTrackId) {
         if (draggingTrackId == null && dragOrder?.map(PlaylistTrackEntity::mediaId) == tracks.map(PlaylistTrackEntity::mediaId)) {
@@ -215,56 +360,149 @@ fun PlaylistScreen(
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Text("$artist\n${tx("Duration")}: ${ltrIsolate(com.pulseplay.library.formatClock(track.durationMs))}")
                 }
-                if (quranSuggestionVisible && quranSuggestions.isNotEmpty()) {
-                    AlertDialog(
-                        onDismissRequest = {
-                            quranSuggestionVisible = false
-                            onDismissQuranSuggestion()
-                        },
-                        title = { Text(tx("Organize Quran audio?")) },
-                        text = {
-                            Column(
-                                Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
-                            ) {
-                                Text(tx("Choose local tracks to add to قرآنيات."), color = TextMuted, fontSize = 12.sp)
-                                quranSuggestions.forEach { entry ->
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Checkbox(
-                                            checked = entry.id in selectedQuranIds,
-                                            onCheckedChange = { checked ->
-                                                selectedQuranIds = if (checked) selectedQuranIds + entry.id else selectedQuranIds - entry.id
-                                            },
-                                        )
-                                        Text(
-                                            entry.displayTitle(tx("Untitled media")),
-                                            color = TextPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
-                                }
-                            }
-                        },
-                        confirmButton = {
-                            TextButton(
-                                onClick = {
-                                    onCreateQuran(quranSuggestions.filter { it.id in selectedQuranIds })
-                                    quranSuggestionVisible = false
-                                },
-                                enabled = selectedQuranIds.isNotEmpty(),
-                            ) { Text(tx("Create قرآنيات")) }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = {
-                                quranSuggestionVisible = false
-                                onDismissQuranSuggestion()
-                            }) { Text(tx("Not now")) }
-                        },
-                    )
-                }
             },
             confirmButton = { TextButton(onClick = { infoTrack = null }) { Text(tx("Close")) } },
+        )
+    }
+    if (selectedPlaylist == null && quranSuggestionVisible && quranSuggestions.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = {
+                quranSuggestionVisible = false
+            },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Icon(
+                        painter = painterResource(com.pulseplay.R.drawable.ic_quran_mushaf),
+                        contentDescription = null,
+                        tint = palette.accent,
+                        modifier = Modifier.size(26.dp),
+                    )
+                    Text(tx("Organize Quran audio?"))
+                }
+            },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                ) {
+                    Text(tx("Choose local tracks to add to قرآنيات."), color = TextMuted, fontSize = 12.sp)
+                    quranSuggestions.forEach { entry ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = entry.id in selectedQuranIds,
+                                onCheckedChange = { checked ->
+                                    selectedQuranIds = if (checked) selectedQuranIds + entry.id else selectedQuranIds - entry.id
+                                },
+                            )
+                            Text(
+                                entry.displayTitle(tx("Untitled media")),
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        beamSession?.let { session ->
+                            AlertDialog(
+                                onDismissRequest = {
+                                    beamServer?.stop()
+                                    beamServer = null
+                                    beamSession = null
+                                },
+                                title = { Text(tx("DAWI Beam")) },
+                                text = {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Image(
+                                            bitmap = session.qrBitmap.asImageBitmap(),
+                                            contentDescription = tx("DAWI Beam QR code"),
+                                            modifier = Modifier.size(220.dp),
+                                        )
+                                        Text(tx("Scan this code on the receiving device."), color = TextMuted)
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                            Text("${tx("Fallback code")}: ${session.fallbackCode}", color = TextPrimary, fontWeight = FontWeight.Bold)
+                                            Text(session.manifestUrl, color = TextMuted, fontSize = 10.sp)
+                                        }
+                                    }
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        beamServer?.stop()
+                                        beamServer = null
+                                        beamSession = null
+                                    }) { Text(tx("Close")) }
+                                },
+                            )
+                        }
+                        if (showReceiveDialog) {
+                            AlertDialog(
+                                onDismissRequest = { if (!receiveBusy) showReceiveDialog = false },
+                                title = { Text(tx("Receive Playlist (QR)")) },
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(tx("Scan a sender QR or enter its address and six-digit code."), color = TextMuted, fontSize = 12.sp)
+                                        OutlinedTextField(
+                                            value = receiveAddress,
+                                            onValueChange = { receiveAddress = it },
+                                            label = { Text(tx("Beam address")) },
+                                            singleLine = true,
+                                            enabled = !receiveBusy,
+                                        )
+                                        OutlinedTextField(
+                                            value = receiveCode,
+                                            onValueChange = { receiveCode = it.filter(Char::isDigit).take(6) },
+                                            label = { Text(tx("Fallback code")) },
+                                            singleLine = true,
+                                            enabled = !receiveBusy,
+                                        )
+                                        if (receiveError != null) {
+                                            Text(receiveError!!, color = Color(0xFFFF9D8F), fontSize = 12.sp)
+                                        }
+                                    }
+                                },
+                                confirmButton = {
+                                    TextButton(
+                                        onClick = ::importBeamPlaylist,
+                                        enabled = !receiveBusy && receiveAddress.isNotBlank(),
+                                    ) {
+                                        Text(tx(if (receiveBusy) "Receiving…" else "Receive"))
+                                    }
+                                },
+                                dismissButton = {
+                                    Row {
+                                        TextButton(onClick = ::scanBeamQr, enabled = !receiveBusy) {
+                                            Text(tx("Scan QR"))
+                                        }
+                                        TextButton(onClick = { showReceiveDialog = false }, enabled = !receiveBusy) {
+                                            Text(tx("Cancel"))
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                        if (!showReceiveDialog && beamSession == null && receiveError != null) {
+                            AlertDialog(
+                                onDismissRequest = { receiveError = null },
+                                title = { Text(tx("DAWI Beam")) },
+                                text = { Text(receiveError.orEmpty()) },
+                                confirmButton = { TextButton(onClick = { receiveError = null }) { Text(tx("OK")) } },
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onCreateQuran(quranSuggestions.filter { it.id in selectedQuranIds })
+                        quranSuggestionVisible = false
+                    },
+                    enabled = selectedQuranIds.isNotEmpty(),
+                ) { Text(tx("Create قرآنيات")) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    quranSuggestionVisible = false
+                }) { Text(tx("Not now")) }
+            },
         )
     }
     pendingRemove?.let { track ->
@@ -329,8 +567,42 @@ fun PlaylistScreen(
                     Text(tx("Create a playlist"), color = palette.onAccent())
                 }
             }
+            if (quranSuggestions.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(18.dp))
+                        .background(palette.accent.copy(alpha = 0.10f)).clickable {
+                            selectedQuranIds = quranSuggestions.mapTo(mutableSetOf(), MediaEntry::id)
+                            quranSuggestionVisible = true
+                        }.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(com.pulseplay.R.drawable.ic_quran_mushaf),
+                        contentDescription = null,
+                        tint = palette.accent,
+                        modifier = Modifier.size(36.dp),
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(tx("Organize Quran audio?"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                        Text(songCountLabel(quranSuggestions.size), color = TextMuted, fontSize = 12.sp)
+                    }
+                    TextButton(onClick = {
+                        onCreateQuran(quranSuggestions)
+                        quranSuggestionVisible = false
+                    }) { Text(tx("Create قرآنيات"), color = palette.accent) }
+                }
+            }
             if (errorMessage != null) {
                 Text(errorMessage, color = Color(0xFFFF9D8F), modifier = Modifier.padding(vertical = 8.dp))
+            }
+            OutlinedButton(
+                onClick = ::scanBeamQr,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+            ) {
+                Icon(Icons.Rounded.QrCode, contentDescription = null)
+                Spacer(Modifier.size(7.dp))
+                Text(tx("Receive Playlist (QR)"))
             }
             if (smartPlaylists.isNotEmpty()) {
                 LazyRow(
@@ -398,7 +670,12 @@ fun PlaylistScreen(
                                         modifier = Modifier.fillMaxSize(0.7f).align(Alignment.Center),
                                     )
                                 } else if (preview != null) {
-                                    Artwork(preview, Modifier.fillMaxSize(), accent = palette.accent, cornerRadius = 0.dp)
+                                    Artwork(
+                                        preview.copy(customCoverPath = playlistCovers[playlist.id] ?: preview.customCoverPath),
+                                        Modifier.fillMaxSize(),
+                                        accent = palette.accent,
+                                        cornerRadius = 0.dp,
+                                    )
                                 } else {
                                     Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = palette.accent, modifier = Modifier.size(30.dp))
                                 }
@@ -454,6 +731,9 @@ fun PlaylistScreen(
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tx("Back to playlists"), tint = TextPrimary)
                 }
                 Text(tx("Back to playlists"), color = TextMuted, modifier = Modifier.weight(1f))
+                IconButton(onClick = { startBeamServer(selectedPlaylist, tracks) }) {
+                    Icon(Icons.Rounded.QrCode, contentDescription = tx("Share playlist by QR"), tint = palette.accent)
+                }
                 IconButton(onClick = { onAddSongs(selectedPlaylist.id) }) {
                     Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = tx("Add songs"), tint = palette.accent)
                 }
@@ -461,7 +741,9 @@ fun PlaylistScreen(
             PlaylistHero(
                 title = selectedPlaylist.name,
                 tracks = tracks,
+                localSongs = localSongs,
                 palette = palette,
+                customCoverPath = playlistCovers[selectedPlaylist.id],
                 onPlay = { queue ->
                     if (queue.isNotEmpty()) onPlay(queue, 0)
                 },
@@ -494,6 +776,7 @@ fun PlaylistScreen(
                             modifier = Modifier.animateItem(),
                             state = PlaylistTrackRowState(
                                 track = track,
+                                entry = localEntry(track, selectedPlaylist.name),
                                 index = index,
                                 accent = palette.accent,
                                 isDragging = draggingTrackId == track.mediaId,
@@ -501,16 +784,7 @@ fun PlaylistScreen(
                             ),
                             callbacks = PlaylistTrackRowCallbacks(
                                 onClick = {
-                                    val queue = displayedTracks.map {
-                                        MediaEntry(
-                                            id = it.mediaId,
-                                            uri = android.net.Uri.parse(it.uri),
-                                            title = it.title,
-                                            artist = it.artist,
-                                            album = selectedPlaylist.name,
-                                            durationMs = it.durationMs,
-                                        )
-                                    }
+                                    val queue = displayedTracks.map { localEntry(it, selectedPlaylist.name) }
                                     onPlay(queue, index)
                                 },
                                 onDragStart = { mediaId ->
@@ -549,17 +823,91 @@ fun PlaylistScreen(
     }
 }
 
+private fun buildBeamPlaylistCover(
+    context: android.content.Context,
+    customPath: String?,
+    tracks: List<PlaylistTrackEntity>,
+    localSongs: List<MediaEntry>,
+): ByteArray? {
+    customPath?.let { path ->
+        val file = java.io.File(path)
+        if (file.isFile && file.length() <= 8L * 1024L * 1024L) return file.readBytes()
+    }
+    val covers = tracks.take(4).mapNotNull { track ->
+        val local = localSongs.firstOrNull { it.id == track.mediaId }
+        val custom = listOfNotNull(local?.customCoverPath, local?.albumCoverPath)
+            .firstNotNullOfOrNull { path -> BitmapFactory.decodeFile(path)?.let(::boundCover) }
+        if (custom != null) return@mapNotNull custom
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(context, Uri.parse(track.uri))
+            retriever.embeddedPicture?.let(::decodeCoverBytes)
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        } finally {
+            retriever.release()
+        }
+    }
+    if (covers.isEmpty()) return null
+    val output = Bitmap.createBitmap(512, 512, Bitmap.Config.RGB_565)
+    val canvas = Canvas(output)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    covers.forEachIndexed { index, bitmap ->
+        val cell = 256
+        val left = (index % 2) * cell
+        val top = (index / 2) * cell
+        val side = minOf(bitmap.width, bitmap.height)
+        val source = Rect(
+            (bitmap.width - side) / 2,
+            (bitmap.height - side) / 2,
+            (bitmap.width + side) / 2,
+            (bitmap.height + side) / 2,
+        )
+        canvas.drawBitmap(bitmap, source, android.graphics.Rect(left, top, left + cell, top + cell), paint)
+    }
+    return try {
+        java.io.ByteArrayOutputStream().use { outputStream ->
+            output.compress(Bitmap.CompressFormat.JPEG, 88, outputStream)
+            outputStream.toByteArray()
+        }
+    } finally {
+        covers.forEach(Bitmap::recycle)
+        output.recycle()
+    }.takeIf { it.size <= 8 * 1024 * 1024 }
+}
+
+private fun decodeCoverBytes(bytes: ByteArray): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) sample *= 2
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+}
+
+private fun boundCover(bitmap: Bitmap): Bitmap {
+    val scale = minOf(1f, 512f / bitmap.width, 512f / bitmap.height)
+    if (scale >= 1f) return bitmap
+    val resized = Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true)
+    if (resized !== bitmap) bitmap.recycle()
+    return resized
+}
+
 @Composable
 private fun PlaylistHero(
     title: String,
     tracks: List<PlaylistTrackEntity>,
+    localSongs: List<MediaEntry>,
     palette: PulsePalette,
+    customCoverPath: String?,
     onPlay: (List<MediaEntry>) -> Unit,
     onShuffle: (List<MediaEntry>) -> Unit,
 ) {
-    val queue = remember(tracks) {
+    val queue = remember(tracks, localSongs) {
         tracks.map { track ->
-            MediaEntry(
+            localSongs.firstOrNull { it.id == track.mediaId } ?: MediaEntry(
                 id = track.mediaId,
                 uri = android.net.Uri.parse(track.uri),
                 title = track.title,
@@ -585,6 +933,13 @@ private fun PlaylistHero(
         ) {
             if (uniqueTracks.isEmpty()) {
                 Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = palette.onAccent(), modifier = Modifier.fillMaxSize(0.42f).align(Alignment.Center))
+            } else if (!customCoverPath.isNullOrBlank()) {
+                Artwork(
+                    uniqueTracks.first().copy(customCoverPath = customCoverPath),
+                    Modifier.fillMaxSize(),
+                    accent = palette.accent,
+                    cornerRadius = 0.dp,
+                )
             } else {
                 Column(Modifier.fillMaxSize()) {
                     for (row in 0..1) {
@@ -666,16 +1021,7 @@ private fun PlaylistTrackRow(
     val onPlayNext = callbacks.onPlayNext
     val onAddTrack = callbacks.onAddTrack
     val onRemove = callbacks.onRemove
-    val entry = remember(track) {
-        MediaEntry(
-            id = track.mediaId,
-            uri = android.net.Uri.parse(track.uri),
-            title = track.title,
-            artist = track.artist,
-            album = "",
-            durationMs = track.durationMs,
-        )
-    }
+    val entry = state.entry
     var menuExpanded by remember(track.mediaId) { mutableStateOf(false) }
     val scale by animateFloatAsState(if (state.isDragging) 1.03f else 1f, label = "playlist drag scale")
     val elevation by animateDpAsState(if (state.isDragging) 12.dp else 0.dp, label = "playlist drag elevation")

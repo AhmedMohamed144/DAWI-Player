@@ -78,6 +78,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -133,7 +134,7 @@ import com.pulseplay.library.SmartCategory
 data class NowPlayingState(
     val entry: MediaEntry?,
     val isPlaying: Boolean,
-    val positionMs: Long,
+    val playbackPosition: PlaybackPositionState,
     val durationMs: Long,
     val audioSessionId: Int,
     val theme: PulseTheme,
@@ -144,7 +145,14 @@ data class NowPlayingState(
     val category: SmartCategory = SmartCategory.MUSIC,
     val abLoopStartMs: Long? = null,
     val abLoopEndMs: Long? = null,
-)
+) {
+    val positionMs: Long get() = playbackPosition.value
+}
+
+@Stable
+class PlaybackPositionState(initialPositionMs: Long = 0L) {
+    var value by androidx.compose.runtime.mutableLongStateOf(initialPositionMs)
+}
 
 data class NowPlayingLyricsState(
     val lines: List<LyricLine>,
@@ -574,20 +582,76 @@ fun NowPlayingScreen(
                 utilityButtons.forEach { (label, icon, action) ->
                     Column(
                         Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                            .background(
+                                if (label == "A-B Loop" && state.abLoopStartMs != null && state.abLoopEndMs != null) {
+                                    palette.accent.copy(alpha = 0.14f)
+                                } else Color.Transparent,
+                            )
                             .clickable(onClick = action).padding(vertical = 5.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
-                        Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(19.dp))
+                        val loopActive = label == "A-B Loop" &&
+                            state.abLoopStartMs != null && state.abLoopEndMs != null
+                        Icon(
+                            icon,
+                            contentDescription = null,
+                            tint = if (loopActive) palette.accent else palette.accent.copy(alpha = 0.78f),
+                            modifier = Modifier.size(19.dp),
+                        )
                         Text(
                             if (label == "Speed") "${tx(label)} ${String.format(java.util.Locale.US, "%.2f", speed).trimEnd('0').trimEnd('.')}x" else tx(label),
-                            color = TextPrimary,
+                            color = if (loopActive) palette.accent else TextPrimary,
                             fontSize = 9.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,
                         )
                     }
+                }
+            }
+            if (state.abLoopStartMs != null || state.abLoopEndMs != null) {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        .background(
+                            if (state.abLoopStartMs != null && state.abLoopEndMs != null) {
+                                palette.accent.copy(alpha = 0.12f)
+                            } else palette.surface.copy(alpha = 0.72f),
+                        )
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (state.abLoopStartMs != null && state.abLoopEndMs != null) {
+                        Text(
+                            tx("A-B ON"),
+                            color = palette.accent,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            "A ${state.abLoopStartMs?.let(::formatTime) ?: "—"}",
+                            color = TextPrimary,
+                            fontSize = 11.sp,
+                            style = TextStyle(textDirection = TextDirection.Ltr),
+                        )
+                        Text(
+                            "B ${state.abLoopEndMs?.let(::formatTime) ?: "—"}",
+                            color = TextPrimary,
+                            fontSize = 11.sp,
+                            style = TextStyle(textDirection = TextDirection.Ltr),
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        tx("Clear"),
+                        color = palette.accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { onSetAbLoop(null, null) }.padding(4.dp),
+                    )
                 }
             }
         }

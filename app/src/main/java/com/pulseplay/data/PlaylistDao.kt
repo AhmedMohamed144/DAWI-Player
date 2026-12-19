@@ -65,6 +65,9 @@ interface PlaylistDao {
     @Query("SELECT * FROM album_overrides WHERE albumKey = :albumKey")
     suspend fun getAlbumOverride(albumKey: String): AlbumOverrideEntity?
 
+    @Query("SELECT * FROM album_overrides")
+    suspend fun getAllAlbumOverrides(): List<AlbumOverrideEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertTrackBookmark(bookmark: TrackBookmarkEntity)
 

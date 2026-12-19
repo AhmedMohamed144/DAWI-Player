@@ -77,7 +77,7 @@ class AudioFxController(
 
     fun setLoudnessBoost(gainMb: Int) = safely("Volume boost") {
         loudnessEnhancer?.apply {
-            setTargetGain(gainMb.coerceIn(0, 1_000))
+            setTargetGain(gainMb.coerceIn(0, 2_000))
             enabled = gainMb > 0
         }
     }
@@ -115,7 +115,7 @@ class AudioFxController(
     companion object {
         val presetNames = listOf(
             "Normal", "Classical", "Dance", "Flat", "Folk",
-            "Heavy Metal", "Hip-hop", "Jazz", "Pop", "Rock",
+            "Heavy Metal", "Hip-hop", "Jazz", "Pop", "Rock", "Quran / Clarity", "Podcast",
         )
 
         private val presets = mapOf(
@@ -129,6 +129,8 @@ class AudioFxController(
             "Jazz" to floatArrayOf(0.2f, 0.1f, -0.05f, 0.1f, 0.2f),
             "Pop" to floatArrayOf(-0.1f, 0.1f, 0.25f, 0.1f, -0.05f),
             "Rock" to floatArrayOf(0.3f, 0.15f, -0.05f, 0.15f, 0.3f),
+            "Quran / Clarity" to floatArrayOf(-0.15f, -0.05f, 0.12f, 0.22f, 0.18f),
+            "Podcast" to floatArrayOf(-0.12f, 0.08f, 0.22f, 0.2f, -0.08f),
         )
     }
 }

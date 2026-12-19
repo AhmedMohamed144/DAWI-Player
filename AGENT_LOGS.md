@@ -127,3 +127,21 @@
 - `.\gradlew.bat --no-daemon assembleDebug testDebugUnitTest`: **BUILD SUCCESSFUL**.
 - No manifest permission changes or dependency additions. The merged manifest retains the existing permission set, including dependency-provided `ACCESS_NETWORK_STATE` and dynamic-receiver protection.
 - APK: `app\build\outputs\apk\debug\app-debug.apk`, **22,007,404 bytes**, package `com.dawi.player`.
+
+## 2026-12-19 - Batch 3/4 unified pass (partial)
+
+- Fixed the Quran playlist prompt placement and added its Mushaf suggestion card/manual create action; added the visible A-B active badge, LTR timestamps, and Clear action. System-bar icon contrast now follows the active theme, including Cover Glow.
+- Isolated the 300 ms playback position state from app-root recomposition. Artwork decoding is capped at 512 px and held in a bounded in-memory cache.
+- Added multi-select Play next/Share/Hide/Delete actions, hidden-track restore controls, API 30+ MediaStore trash requests, and AudioFx EQ presets for Quran/Clarity and Podcast with boost capped at 300% and a warning above 180%.
+- Added the requested ZXing dependencies and WRITE_SETTINGS/CAMERA declarations. DAWI Beam now has an ephemeral token/code server, QR sender, runtime-permission QR/manual receiver, protocol manifest parsing, smart local-track linking, pending MediaStore downloads, and protocol unit tests.
+- Verification: `.\gradlew.bat --no-daemon assembleDebug testDebugUnitTest` **BUILD SUCCESSFUL**; 36 tests pass. No `RECORD_AUDIO`, `SYSTEM_ALERT_WINDOW`, `ACCESS_WIFI_STATE`, or `ACCESS_FINE_LOCATION` in the merged manifest. Dependency-generated `ACCESS_NETWORK_STATE` and the AndroidX dynamic-receiver signature permission remain.
+- APK: `app\build\outputs\apk\debug\app-debug.apk`, **24,215,726 bytes**.
+- Remaining scope from the request: the rich per-track action sheet, tag/custom-cover editor and cover restoration, ringtone flow, AMOLED bedside mode, linked speed/pitch studio, Recently deleted browser row, inactivity reminders, and full Beam playlist-cover restoration are not implemented in this pass.
+
+## 2026-12-19 - Batch 3/4 completion
+
+- Added the single-track action bottom sheet, editable tags and track/album custom covers with restore, ringtone permission flow, linked speed/pitch controls, bedside AMOLED mode, Recently deleted guidance, and non-persisted inactivity reminders.
+- Restored playlist-cover transfer through DAWI Beam; received covers are bounded, saved under `filesDir/custom_covers/`, and linked through existing album overrides. Track deduplication and pending-download cleanup remain intact; no schema migration or new dependency was added in this completion pass.
+- `.\gradlew.bat --no-daemon assembleDebug testDebugUnitTest`: **BUILD SUCCESSFUL**; all 36 unit tests pass.
+- Merged permissions retain the app baseline plus `INTERNET`, `WRITE_SETTINGS`, and `CAMERA`; dependency-generated `ACCESS_NETWORK_STATE` and AndroidX dynamic-receiver signature protection remain. `RECORD_AUDIO`, `SYSTEM_ALERT_WINDOW`, `ACCESS_WIFI_STATE`, and `ACCESS_FINE_LOCATION` are absent.
+- APK: `app\build\outputs\apk\debug\app-debug.apk`, **24,215,785 bytes**, package `com.dawi.player`.

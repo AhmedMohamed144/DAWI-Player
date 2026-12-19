@@ -1,0 +1,125 @@
+package com.pulseplay.beam
+
+import java.net.URI
+import java.security.MessageDigest
+import java.util.Base64
+import java.util.Locale
+
+data class BeamTrack(
+    val index: Int,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val durationMs: Long,
+    val mimeType: String,
+    val displayName: String,
+    val sourceUri: String = "",
+    val sizeBytes: Long = 0L,
+)
+
+data class BeamManifest(
+    val playlistName: String,
+    val coverBase64: String?,
+    val tracks: List<BeamTrack>,
+)
+
+data class LocalBeamTrack(
+    val mediaId: Long,
+    val title: String,
+    val artist: String,
+    val durationMs: Long,
+)
+
+data class BeamTrackMatch(val remote: BeamTrack, val localMediaId: Long?)
+
+object DawiBeamProtocol {
+    private const val HEADER = "DAWI-BEAM/1"
+
+    fun parseUri(value: String): URI? {
+        val uri = runCatching { URI(value.trim()) }.getOrNull() ?: return null
+        if (uri.scheme != "http" || uri.host.isNullOrBlank() || uri.port !in 1..65535) return null
+        val path = uri.path.orEmpty()
+        if (path != "/manifest" && !Regex("^/track/\\d+$").matches(path)) return null
+        return uri
+    }
+
+    fun isValidToken(expected: String, candidate: String?): Boolean {
+        if (candidate.isNullOrBlank()) return false
+        return MessageDigest.isEqual(
+            expected.toByteArray(Charsets.UTF_8),
+            candidate.toByteArray(Charsets.UTF_8),
+        )
+    }
+
+    fun encodeManifest(manifest: BeamManifest): String = buildString {
+        appendLine(HEADER)
+        appendLine(field(manifest.playlistName))
+        appendLine(field(manifest.coverBase64.orEmpty()))
+        manifest.tracks.forEach { track ->
+            appendLine(
+                listOf(
+                    track.index.toString(),
+                    field(track.title),
+                    field(track.artist),
+                    field(track.album),
+                    track.durationMs.toString(),
+                    field(track.mimeType),
+                    field(track.displayName),
+                    track.sizeBytes.toString(),
+                ).joinToString("\t"),
+            )
+        }
+    }
+
+    fun decodeManifest(content: String): BeamManifest {
+        val lines = content.lineSequence().filter(String::isNotEmpty).toList()
+        require(lines.size >= 3 && lines[0] == HEADER) { "Unsupported DAWI Beam manifest." }
+        val tracks = lines.drop(3).map { line ->
+            val fields = line.split('\t')
+            require(fields.size == 8) { "Invalid track entry in DAWI Beam manifest." }
+            BeamTrack(
+                index = fields[0].toInt(),
+                title = unfield(fields[1]),
+                artist = unfield(fields[2]),
+                album = unfield(fields[3]),
+                durationMs = fields[4].toLong(),
+                mimeType = unfield(fields[5]),
+                displayName = unfield(fields[6]),
+                sizeBytes = fields[7].toLong(),
+            )
+        }
+        require(tracks.map(BeamTrack::index).distinct().size == tracks.size) {
+            "DAWI Beam manifest contains duplicate track indexes."
+        }
+        return BeamManifest(
+            playlistName = unfield(lines[1]),
+            coverBase64 = unfield(lines[2]).ifEmpty { null },
+            tracks = tracks,
+        )
+    }
+
+    fun deduplicateTracks(
+        remoteTracks: List<BeamTrack>,
+        localTracks: List<LocalBeamTrack>,
+    ): List<BeamTrackMatch> {
+        val available = localTracks.toMutableList()
+        return remoteTracks.map { remote ->
+            val match = available.firstOrNull { local ->
+                normalize(local.title) == normalize(remote.title) &&
+                    normalize(local.artist) == normalize(remote.artist) &&
+                    kotlin.math.abs(local.durationMs - remote.durationMs) <= 2_000L
+            }
+            if (match != null) available.remove(match)
+            BeamTrackMatch(remote, match?.mediaId)
+        }
+    }
+
+    private fun field(value: String): String =
+        Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(Charsets.UTF_8))
+
+    private fun unfield(value: String): String =
+        String(Base64.getUrlDecoder().decode(value), Charsets.UTF_8)
+
+    private fun normalize(value: String): String =
+        value.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit)
+}

@@ -17,8 +17,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -144,12 +145,14 @@ fun AudioFxSheet(
                 )
             }
             Spacer(Modifier.height(8.dp))
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 10.dp),
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.fillMaxWidth().height(220.dp),
+                contentPadding = PaddingValues(horizontal = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                items(AudioFxController.presetNames) { preset ->
+                items(AudioFxController.presetNames + "Custom") { preset ->
                     PresetChip(
                         label = tx(preset),
                         active = selectedPreset == preset,
@@ -159,23 +162,13 @@ fun AudioFxSheet(
                         elevated = palette.elevated,
                         text = palette.textPrimary,
                         onClick = {
-                            selectedPreset = preset
-                            effects.setPreset(preset)
-                            equalizerEnabled = true
-                            repeat(values.size) { values[it] = 0.5f }
+                            if (preset != "Custom") {
+                                selectedPreset = preset
+                                effects.setPreset(preset)
+                                equalizerEnabled = true
+                                repeat(values.size) { values[it] = 0.5f }
+                            }
                         },
-                    )
-                }
-                item {
-                    PresetChip(
-                        label = tx("Custom"),
-                        active = selectedPreset == "Custom",
-                        primary = accent,
-                        primaryContainer = MaterialTheme.colorScheme.primaryContainer,
-                        onPrimaryContainer = MaterialTheme.colorScheme.onPrimaryContainer,
-                        elevated = palette.elevated,
-                        text = palette.textPrimary,
-                        onClick = null,
                     )
                 }
             }
@@ -264,25 +257,35 @@ fun AudioFxSheet(
                 },
             )
             Spacer(Modifier.height(8.dp))
-            EffectToggle(
-                label = tx("Volume boost"),
-                checked = true,
-                value = boost,
-                percentLabel = "${(100f + boost * 100f).toInt()}%",
-                palette = palette,
-                showSwitch = false,
-                onCheckedChange = {},
-                onIntensityChange = {
-                    boost = it
-                    selectedPreset = "Custom"
-                    effects.setLoudnessBoost((it * 1_000).toInt())
-                },
-            )
-            if (boost > 0.5f) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(tx("Volume boost"), color = palette.textPrimary, modifier = Modifier.weight(1f))
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            ltrIsolate("${(100f + boost * 100f).toInt()}%"),
+                            color = palette.textMuted,
+                            style = TextStyle(textDirection = TextDirection.Ltr),
+                        )
+                    }
+                }
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    ThinSlider(
+                        value = (boost / 2f).coerceIn(0f, 1f),
+                        onValueChange = { fraction ->
+                            boost = fraction * 2f
+                            selectedPreset = "Custom"
+                            effects.setLoudnessBoost((fraction * 2_000f).toInt())
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        accent = palette.accent,
+                        height = 28.dp,
+                    )
+                }
+            }
+            if (boost > 0.8f) {
                 Text(
-                    "150%+",
+                    tx("High volume may damage hearing; use carefully."),
                     color = Color(0xFFFFB45E),
-                    modifier = Modifier.clip(CircleShape).background(Color(0x33FFB45E)).padding(horizontal = 8.dp, vertical = 4.dp),
                     fontSize = 11.sp,
                 )
             }
