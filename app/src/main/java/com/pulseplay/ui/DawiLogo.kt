@@ -17,7 +17,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -55,6 +56,8 @@ fun DawiCompanionLogo(
         animationSpec = infiniteRepeatable(tween(if (isPlaying) 1500 else 4200)),
         label = "logo sequence",
     )
+    val outerArcPath = remember { Path() }
+    val innerArcPath = remember { Path() }
     Canvas(
         modifier = modifier.size(40.dp).combinedClickable(
             onClick = {
@@ -67,11 +70,14 @@ fun DawiCompanionLogo(
             },
         ),
     ) {
-        val sx = size.width * 0.84f / 100f
-        val sy = size.height * 0.84f / 100f
-        val insetX = size.width * 0.08f
-        val insetY = size.height * 0.08f
-        val stroke = size.minDimension * 0.105f
+        // Unified 108x108 emblem geometry matching ic_dawi_mark and launcher aliases
+        val scale = size.minDimension / 108f
+        val offsetX = (size.width - 108f * scale) / 2f
+        val offsetY = (size.height - 108f * scale) / 2f
+        fun px(v: Float) = offsetX + v * scale
+        fun py(v: Float) = offsetY + v * scale
+        val outerStroke = 7f * scale
+        val innerStroke = 5.5f * scale
         val eased = motion * motion * (3f - 2f * motion)
         val pausedAlpha = if (isPlaying) 1f else 0.72f + 0.12f * eased
         val mint = palette.primary.copy(alpha = pausedAlpha)
@@ -80,44 +86,42 @@ fun DawiCompanionLogo(
             drawCircle(
                 color = mint,
                 radius = size.minDimension * (0.22f + 0.72f * rippleProgress),
-                center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f),
-                style = Stroke(stroke * 0.55f),
+                center = Offset(size.width / 2f, size.height / 2f),
+                style = Stroke(outerStroke * 0.6f),
                 alpha = (1f - rippleProgress) * 0.8f,
             )
         }
 
         drawLine(
             mint,
-            androidx.compose.ui.geometry.Offset(24f * sx + insetX, 10f * sy + insetY),
-            androidx.compose.ui.geometry.Offset(24f * sx + insetX, 90f * sy + insetY),
-            stroke,
+            Offset(px(34f), py(22f)),
+            Offset(px(34f), py(86f)),
+            outerStroke,
             StrokeCap.Round,
             alpha = if (!isPlaying || eased > 0.82f) pausedAlpha else 0.2f,
         )
-        drawArc(
+        outerArcPath.reset()
+        outerArcPath.moveTo(px(46f), py(22f))
+        outerArcPath.cubicTo(px(84f), py(22f), px(84f), py(86f), px(46f), py(86f))
+        drawPath(
+            path = outerArcPath,
             color = mint,
-            startAngle = -90f,
-            sweepAngle = 180f,
-            useCenter = false,
-            topLeft = androidx.compose.ui.geometry.Offset(34f * sx + insetX, 10f * sy + insetY),
-            size = androidx.compose.ui.geometry.Size(64f * sx, 80f * sy),
-            style = Stroke(stroke, cap = StrokeCap.Round),
+            style = Stroke(outerStroke, cap = StrokeCap.Round),
             alpha = if (!isPlaying || eased > 0.58f) pausedAlpha else 0.2f,
         )
-        drawArc(
+        innerArcPath.reset()
+        innerArcPath.moveTo(px(48f), py(38f))
+        innerArcPath.cubicTo(px(69f), py(38f), px(69f), py(70f), px(48f), py(70f))
+        drawPath(
+            path = innerArcPath,
             color = lavender,
-            startAngle = -90f,
-            sweepAngle = 180f,
-            useCenter = false,
-            topLeft = androidx.compose.ui.geometry.Offset(38f * sx + insetX, 29f * sy + insetY),
-            size = androidx.compose.ui.geometry.Size(37f * sx, 42f * sy),
-            style = Stroke(stroke * 0.9f, cap = StrokeCap.Round),
+            style = Stroke(innerStroke, cap = StrokeCap.Round),
             alpha = if (!isPlaying || eased > 0.28f) pausedAlpha else 0.22f,
         )
         drawCircle(
             lavender,
-            radius = stroke * 0.64f,
-            center = androidx.compose.ui.geometry.Offset(52f * sx + insetX, 50f * sy + insetY),
+            radius = 4.2f * scale,
+            center = Offset(px(52f), py(54f)),
             alpha = if (!isPlaying || eased > 0.08f) pausedAlpha else 0.2f,
         )
     }

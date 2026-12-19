@@ -239,16 +239,35 @@ fun PlaylistScreen(
     var beamServer by remember { mutableStateOf<DawiBeamServer?>(null) }
     var beamSession by remember { mutableStateOf<com.pulseplay.beam.DawiBeamSession?>(null) }
     var showReceiveDialog by remember { mutableStateOf(false) }
+    var showQrImporting by remember { mutableStateOf(false) }
+    var senderModeQr by remember(beamSession) { mutableStateOf(true) }
     var receiveAddress by remember { mutableStateOf("") }
     var receiveCode by remember { mutableStateOf("") }
     var receiveBusy by remember { mutableStateOf(false) }
     var receiveError by remember { mutableStateOf<String?>(null) }
     val scanLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
         result.contents?.let { scanned ->
-            receiveAddress = scanned
-            receiveCode = ""
+            val endpoint = DawiBeamProtocol.normalizeManifestAddress(scanned)
+            if (endpoint == null) {
+                receiveError = beamInvalidAddressMessage
+                showQrImporting = false
+                return@let
+            }
+            receiveBusy = true
             receiveError = null
-            showReceiveDialog = true
+            showQrImporting = true
+            coroutineScope.launch {
+                try {
+                    val imported = DawiBeamClient.importPlaylist(context, endpoint, null, localSongs)
+                    onBeamImported(imported)
+                    showQrImporting = false
+                    receiveBusy = false
+                } catch (error: Exception) {
+                    receiveBusy = false
+                    showQrImporting = false
+                    receiveError = error.message ?: beamReceiveFailureMessage
+                }
+            }
         }
     }
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
@@ -263,7 +282,6 @@ fun PlaylistScreen(
             )
         } else {
             receiveError = cameraPermissionMessage
-            showReceiveDialog = true
         }
     }
     val displayedTracks = dragOrder ?: tracks
@@ -375,6 +393,12 @@ fun PlaylistScreen(
         )
     }
     beamSession?.let { session ->
+        val hostEndpoint = remember(session.manifestUrl) {
+            runCatching {
+                val uri = java.net.URI(session.manifestUrl)
+                "${uri.host}:${uri.port}"
+            }.getOrDefault(session.manifestUrl)
+        }
         AlertDialog(
             onDismissRequest = {
                 beamServer?.stop()
@@ -383,24 +407,67 @@ fun PlaylistScreen(
             },
             title = { Text(tx("DAWI Beam")) },
             text = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(
-                        Modifier.clip(RoundedCornerShape(12.dp))
-                            .background(Color.White)
-                            .padding(12.dp),
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface).padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Image(
-                            bitmap = session.qrBitmap.asImageBitmap(),
-                            contentDescription = tx("DAWI Beam QR code"),
-                            modifier = Modifier.size(240.dp),
-                            contentScale = ContentScale.FillBounds,
-                            filterQuality = FilterQuality.None,
-                        )
+                        listOf("QR Code" to true, "6-digit code" to false).forEach { (label, isQr) ->
+                            val selected = senderModeQr == isQr
+                            Box(
+                                Modifier.weight(1f).clip(RoundedCornerShape(11.dp))
+                                    .background(if (selected) palette.accent else Color.Transparent)
+                                    .clickable { senderModeQr = isQr }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    tx(label),
+                                    color = if (selected) palette.onAccent() else TextMuted,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                )
+                            }
+                        }
                     }
-                    Text(tx("Scan this code on the receiving device."), color = TextMuted)
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Text("${tx("Fallback code")}: ${session.fallbackCode}", color = TextPrimary, fontWeight = FontWeight.Bold)
-                        Text(session.manifestUrl, color = TextMuted, fontSize = 10.sp)
+                    if (senderModeQr) {
+                        Box(
+                            Modifier.clip(RoundedCornerShape(12.dp))
+                                .background(Color.White)
+                                .padding(12.dp),
+                        ) {
+                            Image(
+                                bitmap = session.qrBitmap.asImageBitmap(),
+                                contentDescription = tx("DAWI Beam QR code"),
+                                modifier = Modifier.size(220.dp),
+                                contentScale = ContentScale.FillBounds,
+                                filterQuality = FilterQuality.None,
+                            )
+                        }
+                        Text(tx("Scan this code on the receiving device."), color = TextMuted, fontSize = 12.sp)
+                    } else {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface).padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(tx("Beam address"), color = TextMuted, fontSize = 11.sp)
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(hostEndpoint, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(tx("Fallback code"), color = TextMuted, fontSize = 11.sp)
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(
+                                    session.fallbackCode.chunked(3).joinToString(" "),
+                                    color = palette.accent,
+                                    fontSize = 28.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 3.sp,
+                                )
+                            }
+                            Text(tx("Connect both devices to the same Wi-Fi or hotspot."), color = TextMuted, fontSize = 11.sp)
+                        }
                     }
                 }
             },
@@ -413,13 +480,21 @@ fun PlaylistScreen(
             },
         )
     }
+    if (showQrImporting) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(tx("Receive Playlist (QR)")) },
+            text = { Text(tx("Receiving…"), color = TextMuted) },
+            confirmButton = {},
+        )
+    }
     if (showReceiveDialog) {
         AlertDialog(
             onDismissRequest = { if (!receiveBusy) showReceiveDialog = false },
-            title = { Text(tx("Receive Playlist (QR)")) },
+            title = { Text(tx("Join with 6-digit code")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(tx("Scan a sender QR or enter its address and six-digit code."), color = TextMuted, fontSize = 12.sp)
+                    Text(tx("Connect both devices to the same Wi-Fi or hotspot."), color = TextMuted, fontSize = 12.sp)
                     OutlinedTextField(
                         value = receiveAddress,
                         onValueChange = { receiveAddress = it },
@@ -443,24 +518,19 @@ fun PlaylistScreen(
             confirmButton = {
                 TextButton(
                     onClick = ::importBeamPlaylist,
-                    enabled = !receiveBusy && receiveAddress.isNotBlank(),
+                    enabled = !receiveBusy && receiveAddress.isNotBlank() && receiveCode.length == 6,
                 ) {
                     Text(tx(if (receiveBusy) "Receiving…" else "Receive"))
                 }
             },
             dismissButton = {
-                Row {
-                    TextButton(onClick = ::scanBeamQr, enabled = !receiveBusy) {
-                        Text(tx("Scan QR"))
-                    }
-                    TextButton(onClick = { showReceiveDialog = false }, enabled = !receiveBusy) {
-                        Text(tx("Cancel"))
-                    }
+                TextButton(onClick = { showReceiveDialog = false }, enabled = !receiveBusy) {
+                    Text(tx("Cancel"))
                 }
             },
         )
     }
-    if (!showReceiveDialog && beamSession == null && receiveError != null) {
+    if (!showReceiveDialog && !showQrImporting && beamSession == null && receiveError != null) {
         AlertDialog(
             onDismissRequest = { receiveError = null },
             title = { Text(tx("DAWI Beam")) },
@@ -633,7 +703,7 @@ fun PlaylistScreen(
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(tx("Enter address manually"))
+                Text(tx("Join with 6-digit code"))
             }
             if (smartPlaylists.isNotEmpty()) {
                 LazyRow(

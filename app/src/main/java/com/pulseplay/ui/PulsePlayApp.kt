@@ -203,6 +203,8 @@ fun PulsePlayApp() {
     var sleepAtEnd by remember { mutableStateOf(false) }
     var playbackSpeed by remember { mutableStateOf(1f) }
     var playbackPitch by remember { mutableStateOf(1f) }
+    var linkPitchToSpeed by remember { mutableStateOf(false) }
+    var pendingCollection by remember { mutableStateOf<String?>(null) }
     var showBedside by remember { mutableStateOf(false) }
     var pendingRingtone by remember { mutableStateOf<Pair<MediaEntry, Int>?>(null) }
     var reminderFrequency by remember { mutableStateOf(preferences.getString("reminder_frequency", "off") ?: "off") }
@@ -388,7 +390,27 @@ fun PulsePlayApp() {
             mediaCategories[entry.id] == SmartCategory.QURAN
         }
     }
-    val currentCategory = currentEntry?.let { mediaCategories[it.id] } ?: SmartCategory.MUSIC
+    val currentResolvedEntry = remember(currentEntry, allSongs, allVideos, trackOverrides, albumOverrides) {
+        val base = currentEntry ?: return@remember null
+        val override = trackOverrides.firstOrNull { it.mediaKey == base.mediaKey }
+        val original = allSongs.firstOrNull { it.mediaKey == base.mediaKey }
+            ?: allVideos.firstOrNull { it.mediaKey == base.mediaKey }
+            ?: base
+        val albumKey = original.album
+        val albumCover = albumOverrides.firstOrNull { it.albumKey == albumKey }?.customCoverPath
+        base.copy(
+            title = override?.customTitle ?: original.title,
+            artist = override?.customArtist ?: original.artist,
+            album = override?.customAlbum ?: original.album,
+            customCoverPath = override?.customCoverPath,
+            albumCoverPath = albumCover,
+            originalAlbumKey = albumKey,
+        )
+    }
+    val currentCategory = currentResolvedEntry?.let { mediaCategories[it.id] } ?: SmartCategory.MUSIC
+    val pitchSemitones = remember(playbackPitch) {
+        (12f * kotlin.math.ln(playbackPitch.coerceAtLeast(0.01f)) / kotlin.math.ln(2f)).coerceIn(-12f, 12f)
+    }
     val smartPlaylists = remember(allTrackStats, songs) {
         val now = System.currentTimeMillis()
         fun entries(stats: List<TrackStatsEntity>): List<MediaEntry> {
@@ -801,6 +823,15 @@ fun PulsePlayApp() {
         }
     }
 
+    fun applySpeedPitch(speed: Float, semitones: Float, linked: Boolean) {
+        val nextSpeed = speed.coerceIn(0.25f, 3f)
+        val nextSemitones = semitones.coerceIn(-12f, 12f)
+        playbackSpeed = nextSpeed
+        playbackPitch = Math.pow(2.0, nextSemitones.toDouble() / 12.0).toFloat()
+        linkPitchToSpeed = linked
+        controller?.setPlaybackParameters(PlaybackParameters(playbackSpeed, playbackPitch))
+    }
+
     fun playQueue(entries: List<MediaEntry>, startIndex: Int) {
         val selectedEntry = entries.getOrNull(startIndex) ?: return
         val player = controller
@@ -828,6 +859,7 @@ fun PulsePlayApp() {
         player?.apply {
             controllerError = null
             setMediaItems(mediaItems, startIndex.coerceIn(mediaItems.indices), 0L)
+            setPlaybackParameters(PlaybackParameters(playbackSpeed, playbackPitch))
             prepare()
             play()
         } ?: run {
@@ -984,7 +1016,9 @@ fun PulsePlayApp() {
             try {
                 val updated = withContext(Dispatchers.IO) {
                     val dao = PulsePlayDatabase.get(context).playlistDao()
-                    dao.getTrackOverride(entry.mediaKey)?.let { old ->
+                    val oldOverride = dao.getTrackOverride(entry.mediaKey)
+                    val oldCoverPath = oldOverride?.customCoverPath
+                    oldOverride?.let { old ->
                         dao.upsertTrackOverride(
                             old.copy(
                                 customTitle = null,
@@ -999,6 +1033,9 @@ fun PulsePlayApp() {
                     val albumKey = entry.originalAlbumKey ?: entry.album
                     dao.getAlbumOverride(albumKey)?.let { old ->
                         dao.upsertAlbumOverride(old.copy(customCoverPath = null, updatedAt = System.currentTimeMillis()))
+                    }
+                    oldCoverPath?.let { path ->
+                        java.io.File(path).takeIf(java.io.File::isFile)?.delete()
                     }
                     dao.getAllTrackOverrides() to dao.getAllAlbumOverrides()
                 }
@@ -1448,7 +1485,7 @@ fun PulsePlayApp() {
                 if (playerOpen) {
                     NowPlayingScreen(
                         state = NowPlayingState(
-                            entry = currentEntry,
+                            entry = currentResolvedEntry,
                             isPlaying = isPlaying,
                             playbackPosition = playbackPosition,
                             durationMs = durationMs,
@@ -1461,6 +1498,10 @@ fun PulsePlayApp() {
                             category = currentCategory,
                             abLoopStartMs = currentBookmark?.abLoopStartMs,
                             abLoopEndMs = currentBookmark?.abLoopEndMs,
+                            speed = playbackSpeed,
+                            pitchSemitones = pitchSemitones,
+                            linkPitchToSpeed = linkPitchToSpeed,
+                            sleepMinutes = sleepMinutes,
                         ),
                         lyricsState = NowPlayingLyricsState(
                             lines = lyrics,
@@ -1488,8 +1529,7 @@ fun PulsePlayApp() {
                                 }
                             },
                             onSpeed = { speed ->
-                                playbackSpeed = speed
-                                controller?.setPlaybackParameters(PlaybackParameters(speed, playbackPitch))
+                                applySpeedPitch(speed, pitchSemitones, linkPitchToSpeed)
                             },
                             onSleep = { minutes ->
                                 sleepAtEnd = minutes == null
@@ -1640,6 +1680,30 @@ fun PulsePlayApp() {
                                     }
                                 }
                             },
+                            onSpeedPitch = ::applySpeedPitch,
+                            onAddToPlaylist = { entry ->
+                                pendingPlaylistEntries = listOf(entry)
+                                showPlaylistPicker = true
+                            },
+                            onPlayNext = ::queueNext,
+                            onShareTrack = { entry -> shareEntries(listOf(entry)) },
+                            onSaveTrackTags = ::saveTrackTags,
+                            onRestoreTrack = ::restoreTrack,
+                            onRingtone = ::applyRingtone,
+                            onBedside = { showBedside = true },
+                            onHideTrack = { entry -> hideEntries(listOf(entry)) },
+                            onGoToArtist = { artist ->
+                                fullPlayer = false
+                                selectedTab = LibraryTab.Artists
+                                pendingCollection = artist
+                            },
+                            onGoToAlbum = { album ->
+                                fullPlayer = false
+                                selectedTab = LibraryTab.Albums
+                                pendingCollection = album
+                            },
+                            onReclassify = ::updateCategory,
+                            onDeleteTrack = { entry -> deleteEntries(listOf(entry)) },
                         ),
                     )
                 } else {
@@ -1777,8 +1841,10 @@ fun PulsePlayApp() {
                                     mediaCategories = mediaCategories,
                                     lyricBadges = lyricBadges,
                                     speed = playbackSpeed,
-                                    pitch = 12f * kotlin.math.ln(playbackPitch) / kotlin.math.ln(2f),
+                                    pitch = pitchSemitones,
                                     sleepMinutes = sleepMinutes,
+                                    linkPitchToSpeed = linkPitchToSpeed,
+                                    initialCollection = pendingCollection,
                                 ),
                                 callbacks = LibraryScreenCallbacks(
                                     onRequestPermission = {
@@ -1812,11 +1878,7 @@ fun PulsePlayApp() {
                                     onShareTrack = { entry -> shareEntries(listOf(entry)) },
                                     onSaveTrackTags = ::saveTrackTags,
                                     onRestoreTrack = ::restoreTrack,
-                                    onSpeedPitch = { speed, semitones ->
-                                        playbackSpeed = speed.coerceIn(0.25f, 3f)
-                                        playbackPitch = Math.pow(2.0, semitones.toDouble() / 12.0).toFloat()
-                                        controller?.setPlaybackParameters(PlaybackParameters(playbackSpeed, playbackPitch))
-                                    },
+                                    onSpeedPitch = ::applySpeedPitch,
                                     onRingtone = ::applyRingtone,
                                     onSleep = { minutes ->
                                         sleepAtEnd = minutes == null
@@ -1825,11 +1887,12 @@ fun PulsePlayApp() {
                                     onBedside = { showBedside = true },
                                     onHideTrack = { entry -> hideEntries(listOf(entry)) },
                                     onReclassify = ::updateCategory,
+                                    onConsumeInitialCollection = { pendingCollection = null },
                                 ),
                             )
                         }
                         MiniPlayer(
-                            state = MiniPlayerState(currentEntry, isPlaying, playbackPosition, durationMs, theme, coverAccent),
+                            state = MiniPlayerState(currentResolvedEntry, isPlaying, playbackPosition, durationMs, theme, coverAccent),
                             callbacks = MiniPlayerCallbacks(
                                 onOpen = { fullPlayer = true },
                                 onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },

@@ -310,7 +310,7 @@ fun VideoPlayerScreen(
                             "${tx("Speed")} ${String.format(java.util.Locale.US, "%.2fx", playbackSpeed)}",
                             color = TextPrimary,
                             modifier = Modifier.clickable {
-                                playbackSpeed = if (playbackSpeed >= 2f) 0.5f else (playbackSpeed + 0.25f).coerceAtMost(2f)
+                                playbackSpeed = if (playbackSpeed >= 3f) 0.25f else (playbackSpeed + 0.25f).coerceAtMost(3f)
                                 player.setPlaybackSpeed(playbackSpeed)
                             }.padding(8.dp),
                             fontSize = 12.sp,

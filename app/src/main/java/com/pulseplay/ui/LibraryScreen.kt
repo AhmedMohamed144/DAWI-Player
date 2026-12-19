@@ -38,6 +38,8 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.MoreVert
@@ -46,21 +48,27 @@ import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -285,8 +293,10 @@ data class LibraryScreenState(
     val mediaCategories: Map<Long, SmartCategory> = emptyMap(),
     val lyricBadges: Map<Long, String> = emptyMap(),
     val speed: Float = 1f,
-    val pitch: Float = 1f,
+    val pitch: Float = 0f,
     val sleepMinutes: Int? = null,
+    val linkPitchToSpeed: Boolean = false,
+    val initialCollection: String? = null,
 )
 
 data class LibraryScreenCallbacks(
@@ -302,12 +312,13 @@ data class LibraryScreenCallbacks(
     val onShareTrack: (MediaEntry) -> Unit,
     val onSaveTrackTags: (MediaEntry, String, String, String, Uri?, Boolean) -> Unit,
     val onRestoreTrack: (MediaEntry) -> Unit,
-    val onSpeedPitch: (Float, Float) -> Unit,
+    val onSpeedPitch: (Float, Float, Boolean) -> Unit,
     val onRingtone: (MediaEntry, Int) -> Unit,
     val onSleep: (Int?) -> Unit,
     val onBedside: () -> Unit,
     val onHideTrack: (MediaEntry) -> Unit,
     val onReclassify: (MediaEntry, SmartCategory) -> Unit,
+    val onConsumeInitialCollection: () -> Unit = {},
 )
 
 private data class MediaRowState(
@@ -352,9 +363,18 @@ fun LibraryScreen(
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var actionEntry by remember { mutableStateOf<MediaEntry?>(null) }
     var selectedCollection by remember(tab) { mutableStateOf<String?>(null) }
+    var showSelectionSheet by remember { mutableStateOf(false) }
     var sortBy by remember { mutableStateOf("Title") }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var categoryFilter by remember(tab) { mutableStateOf<SmartCategory?>(null) }
+    LaunchedEffect(state.initialCollection, tab) {
+        val target = state.initialCollection
+        if (target != null) {
+            selectedCollection = target
+            selectedIds = emptySet()
+            callbacks.onConsumeInitialCollection()
+        }
+    }
     val visibleItems = remember(tab, songs, videos, query, sortBy) {
         val source = if (tab == LibraryTab.Videos) videos else songs
         val filtered = if (query.isBlank()) source else source.filter {
@@ -407,6 +427,11 @@ fun LibraryScreen(
         selectedIds = emptySet()
     }
 
+    BackHandler(enabled = selectedIds.isNotEmpty()) {
+        showSelectionSheet = false
+        selectedIds = emptySet()
+    }
+
     actionEntry?.let { entry ->
         TrackActionSheet(
             state = TrackActionState(
@@ -416,6 +441,7 @@ fun LibraryScreen(
                 speed = state.speed,
                 pitch = state.pitch,
                 sleepMinutes = state.sleepMinutes,
+                linkPitchToSpeed = state.linkPitchToSpeed,
             ),
             callbacks = TrackActionCallbacks(
                 onDismiss = { actionEntry = null },
@@ -439,6 +465,63 @@ fun LibraryScreen(
         )
     }
 
+    confirmDeleteSelection?.let { entries ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteSelection = null },
+            title = { Text(tx("Delete selected audio?")) },
+            text = { Text(tx("DAWI will ask Android to move these files to Recently deleted.")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    callbacks.onDeleteSelected(entries)
+                    selectedIds = emptySet()
+                    confirmDeleteSelection = null
+                }) { Text(tx("Delete"), color = Color(0xFFFF9D8F)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteSelection = null }) { Text(tx("Cancel")) } },
+        )
+    }
+
+    if (showSelectionSheet && selection) {
+        val selectedEntries = displayedSongs.filter { it.id in selectedIds }
+        SelectionActionsSheet(
+            state = SelectionSheetState(
+                count = selectedEntries.size,
+                addLabel = if (targetPlaylistId == null) "Add to playlist" else "Add tracks",
+                palette = palette,
+            ),
+            callbacks = SelectionSheetCallbacks(
+                onDismiss = { showSelectionSheet = false },
+                onAddToPlaylist = {
+                    showSelectionSheet = false
+                    onAddToPlaylist(selectedEntries)
+                    selectedIds = emptySet()
+                },
+                onPlayNext = {
+                    showSelectionSheet = false
+                    callbacks.onPlayNextSelected(selectedEntries)
+                    selectedIds = emptySet()
+                },
+                onShare = {
+                    showSelectionSheet = false
+                    callbacks.onShareSelected(selectedEntries)
+                },
+                onHide = {
+                    showSelectionSheet = false
+                    callbacks.onHideSelected(selectedEntries)
+                    selectedIds = emptySet()
+                },
+                onDelete = {
+                    showSelectionSheet = false
+                    confirmDeleteSelection = selectedEntries
+                },
+                onClear = {
+                    showSelectionSheet = false
+                    selectedIds = emptySet()
+                },
+            ),
+        )
+    }
+
     infoEntry?.let { entry ->
         AlertDialog(
             onDismissRequest = { infoEntry = null },
@@ -450,21 +533,6 @@ fun LibraryScreen(
                             "${entry.displayAlbum(tx("Unknown album"))}\n" +
                             ltrIsolate(entry.durationLabel),
                         style = TextStyle(textDirection = TextDirection.ContentOrLtr),
-                    )
-                }
-                confirmDeleteSelection?.let { entries ->
-                    AlertDialog(
-                        onDismissRequest = { confirmDeleteSelection = null },
-                        title = { Text(tx("Delete selected audio?")) },
-                        text = { Text(tx("DAWI will ask Android to move these files to Recently deleted.")) },
-                        confirmButton = {
-                            TextButton(onClick = {
-                                callbacks.onDeleteSelected(entries)
-                                selectedIds = emptySet()
-                                confirmDeleteSelection = null
-                            }) { Text(tx("Delete"), color = Color(0xFFFF9D8F)) }
-                        },
-                        dismissButton = { TextButton(onClick = { confirmDeleteSelection = null }) { Text(tx("Cancel")) } },
                     )
                 }
             },
@@ -557,33 +625,23 @@ fun LibraryScreen(
                 }
                 if (selection) {
                     Row(
-                        Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val selectedEntries = displayedSongs.filter { it.id in selectedIds }
-                        androidx.compose.material3.TextButton(onClick = {
-                            onAddToPlaylist(selectedEntries)
-                            selectedIds = emptySet()
-                        }) {
-                            Text(tx(if (targetPlaylistId == null) "Add to playlist" else "Add tracks"), color = palette.accent)
+                        FilledTonalButton(
+                            onClick = { showSelectionSheet = true },
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = palette.accent,
+                                contentColor = palette.onAccent(),
+                            ),
+                        ) {
+                            Icon(Icons.Rounded.MoreVert, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.size(4.dp))
+                            Text(tx("Actions"), fontSize = 12.sp, maxLines = 1)
                         }
-                        androidx.compose.material3.TextButton(onClick = {
-                            callbacks.onPlayNextSelected(selectedEntries)
-                            selectedIds = emptySet()
-                        }) { Text(tx("Play next"), color = palette.accent) }
-                        androidx.compose.material3.TextButton(onClick = {
-                            callbacks.onShareSelected(selectedEntries)
-                        }) { Text(tx("Share"), color = palette.accent) }
-                        androidx.compose.material3.TextButton(onClick = {
-                            callbacks.onHideSelected(selectedEntries)
-                            selectedIds = emptySet()
-                        }) { Text(tx("Hide"), color = palette.accent) }
-                        androidx.compose.material3.TextButton(onClick = {
-                            confirmDeleteSelection = selectedEntries
-                        }) { Text(tx("Delete"), color = Color(0xFFFF9D8F)) }
-                        androidx.compose.material3.TextButton(onClick = { selectedIds = emptySet() }) {
-                            Text(tx("Clear"), color = palette.accent)
+                        IconButton(onClick = { selectedIds = emptySet() }) {
+                            Icon(Icons.Rounded.Close, contentDescription = tx("Clear"), tint = TextMuted)
                         }
                     }
                 } else if (tab == LibraryTab.Songs || selectedCollection != null) {
@@ -779,6 +837,73 @@ fun LibraryScreen(
 
 private fun Set<Long>.toggle(id: Long): Set<Long> =
     if (id in this) this - id else this + id
+
+private data class SelectionSheetState(
+    val count: Int,
+    val addLabel: String,
+    val palette: PulsePalette,
+)
+
+private data class SelectionSheetCallbacks(
+    val onDismiss: () -> Unit,
+    val onAddToPlaylist: () -> Unit,
+    val onPlayNext: () -> Unit,
+    val onShare: () -> Unit,
+    val onHide: () -> Unit,
+    val onDelete: () -> Unit,
+    val onClear: () -> Unit,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectionActionsSheet(
+    state: SelectionSheetState,
+    callbacks: SelectionSheetCallbacks,
+) {
+    val palette = state.palette
+    ModalBottomSheet(
+        onDismissRequest = callbacks.onDismiss,
+        containerColor = palette.background,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                "${state.count} ${tx("selected")}",
+                color = TextPrimary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+            SelectionActionRow(Icons.Rounded.PlaylistAdd, tx(state.addLabel), palette.accent, callbacks.onAddToPlaylist)
+            SelectionActionRow(Icons.Rounded.SkipNext, tx("Play next"), palette.accent, callbacks.onPlayNext)
+            SelectionActionRow(Icons.Rounded.Share, tx("Share audio"), palette.accent, callbacks.onShare)
+            SelectionActionRow(Icons.Rounded.VisibilityOff, tx("Hide"), palette.accent, callbacks.onHide)
+            SelectionActionRow(Icons.Rounded.Delete, tx("Delete"), Color(0xFFFF8B80), callbacks.onDelete)
+            SelectionActionRow(Icons.Rounded.Close, tx("Clear"), TextMuted, callbacks.onClear)
+            Spacer(Modifier.height(14.dp))
+        }
+    }
+}
+
+@Composable
+private fun SelectionActionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Surface)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        Text(label, color = if (tint == Color(0xFFFF8B80)) tint else TextPrimary, fontSize = 14.sp, modifier = Modifier.padding(start = 13.dp))
+    }
+}
 
 @Composable
 private fun EmptyLibrary(

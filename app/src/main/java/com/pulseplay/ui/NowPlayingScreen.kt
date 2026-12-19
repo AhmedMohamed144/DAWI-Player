@@ -146,6 +146,10 @@ data class NowPlayingState(
     val category: SmartCategory = SmartCategory.MUSIC,
     val abLoopStartMs: Long? = null,
     val abLoopEndMs: Long? = null,
+    val speed: Float = 1f,
+    val pitchSemitones: Float = 0f,
+    val linkPitchToSpeed: Boolean = false,
+    val sleepMinutes: Int? = null,
 ) {
     val positionMs: Long get() = playbackPosition.value
 }
@@ -183,6 +187,19 @@ data class NowPlayingCallbacks(
     val onDeleteLyrics: () -> Unit,
     val onShareQuote: (String) -> Unit,
     val onSetAbLoop: (Long?, Long?) -> Unit,
+    val onSpeedPitch: (Float, Float, Boolean) -> Unit = { _, _, _ -> },
+    val onAddToPlaylist: (MediaEntry) -> Unit = {},
+    val onPlayNext: (MediaEntry) -> Unit = {},
+    val onShareTrack: (MediaEntry) -> Unit = {},
+    val onSaveTrackTags: (MediaEntry, String, String, String, android.net.Uri?, Boolean) -> Unit = { _, _, _, _, _, _ -> },
+    val onRestoreTrack: (MediaEntry) -> Unit = {},
+    val onRingtone: (MediaEntry, Int) -> Unit = { _, _ -> },
+    val onBedside: () -> Unit = {},
+    val onHideTrack: (MediaEntry) -> Unit = {},
+    val onGoToArtist: (String) -> Unit = {},
+    val onGoToAlbum: (String) -> Unit = {},
+    val onReclassify: (MediaEntry, SmartCategory) -> Unit = { _, _ -> },
+    val onDeleteTrack: (MediaEntry) -> Unit = {},
 )
 
 private data class PlayerVisualState(
@@ -283,12 +300,14 @@ fun NowPlayingScreen(
     var skipPulse by remember { mutableStateOf(false) }
     var visualizerStyle by remember { mutableStateOf(VisualizerStyle.GlowRing) }
     var showEffects by remember { mutableStateOf(false) }
+    var showTrackActions by remember { mutableStateOf(false) }
+    var showSpeedPitch by remember { mutableStateOf(false) }
     var showThemeGallery by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
     var shuffleEnabled by remember { mutableStateOf(false) }
     var repeatMode by remember { mutableStateOf(0) }
-    var speed by remember { mutableFloatStateOf(1f) }
+    val speed = state.speed.coerceIn(0.25f, 3f)
     var lyricFontScale by remember { mutableFloatStateOf(1f) }
     var lyricOffsetMs by remember { mutableStateOf(0L) }
     var sampledAccent by remember(entry?.id) { mutableStateOf(coverAccent) }
@@ -383,10 +402,9 @@ fun NowPlayingScreen(
                 val itemHeight = listState.layoutInfo.visibleItemsInfo
                     .firstOrNull { it.index == itemIndex }
                     ?.size ?: with(density) { 28.sp.roundToPx() }
-                val viewportHeight = listState.layoutInfo.viewportSize.height
-                val centerOffset = (viewportHeight - itemHeight) / 2
-                val baseOffset = if (itemIndex == 0) 0 else -centerOffset
-                val animatedOffset = baseOffset + (fraction * (itemHeight + lyricSpacingPx)).toInt()
+                // LazyColumn has vertical contentPadding = maxHeight / 2, so scrollOffset = 0 places item top at center.
+                // Shifting by +itemHeight / 2 anchors the active line's center right at the viewport center while scrolling upward.
+                val animatedOffset = (itemHeight / 2) + (fraction * (itemHeight + lyricSpacingPx)).toInt()
                 listState.scrollToItem(itemIndex, animatedOffset)
             }
         }
@@ -523,8 +541,15 @@ fun NowPlayingScreen(
                             modifier = Modifier.graphicsLayer(scaleX = heartScale, scaleY = heartScale),
                         )
                     }
-                    IconButton(onClick = { showEffects = true }) {
-                        Icon(Icons.Rounded.MoreHoriz, contentDescription = tx("Sound studio"), tint = TextMuted)
+                    IconButton(
+                        onClick = { if (entry != null) showTrackActions = true },
+                        enabled = entry != null,
+                    ) {
+                        Icon(
+                            Icons.Rounded.MoreHoriz,
+                            contentDescription = tx("More"),
+                            tint = if (entry != null) TextMuted else TextMuted.copy(alpha = 0.4f),
+                        )
                     }
                 }
                 LiveLyricPill(
@@ -560,10 +585,7 @@ fun NowPlayingScreen(
             val utilityButtons = listOf(
                 Triple("Sound studio", Icons.Rounded.GraphicEq) { showEffects = true },
                 Triple("Lyrics", Icons.Rounded.Description) { showLyrics = !showLyrics },
-                Triple("Speed", Icons.Rounded.Speed) {
-                    speed = if (speed >= 2f) 0.5f else (speed + 0.25f).coerceAtMost(2f)
-                    onSpeed(speed)
-                },
+                Triple("Speed", Icons.Rounded.Speed) { showSpeedPitch = true },
                 Triple("Sleep timer", Icons.Rounded.Timer) { showSleep = true },
                 Triple("Queue", Icons.AutoMirrored.Rounded.QueueMusic) { showQueue = true },
             ) + if (state.category == SmartCategory.QURAN) {
@@ -755,6 +777,87 @@ fun NowPlayingScreen(
 
     if (showEffects) {
         AudioFxSheet(audioSessionId = audioSessionId, palette = palette, onDismiss = { showEffects = false })
+    }
+
+    if (showSpeedPitch) {
+        SpeedPitchSheet(
+            initialSpeed = speed,
+            initialPitch = state.pitchSemitones,
+            initialLinked = state.linkPitchToSpeed,
+            palette = palette,
+            onDismiss = { showSpeedPitch = false },
+            onApply = { nextSpeed, nextPitch, linked ->
+                callbacks.onSpeedPitch(nextSpeed, nextPitch, linked)
+                onSpeed(nextSpeed)
+            },
+        )
+    }
+
+    if (showTrackActions && entry != null) {
+        TrackActionSheet(
+            state = TrackActionState(
+                entry = entry,
+                palette = palette,
+                category = state.category,
+                speed = speed,
+                pitch = state.pitchSemitones,
+                sleepMinutes = state.sleepMinutes,
+                linkPitchToSpeed = state.linkPitchToSpeed,
+            ),
+            callbacks = TrackActionCallbacks(
+                onDismiss = { showTrackActions = false },
+                onAddToPlaylist = {
+                    showTrackActions = false
+                    callbacks.onAddToPlaylist(entry)
+                },
+                onPlayNext = {
+                    showTrackActions = false
+                    callbacks.onPlayNext(entry)
+                },
+                onShare = {
+                    showTrackActions = false
+                    callbacks.onShareTrack(entry)
+                },
+                onSaveTags = { title, artist, album, cover, useAlbum ->
+                    callbacks.onSaveTrackTags(entry, title, artist, album, cover, useAlbum)
+                },
+                onRestore = {
+                    showTrackActions = false
+                    callbacks.onRestoreTrack(entry)
+                },
+                onSpeedPitch = { nextSpeed, nextPitch, linked ->
+                    callbacks.onSpeedPitch(nextSpeed, nextPitch, linked)
+                },
+                onRingtone = { type ->
+                    callbacks.onRingtone(entry, type)
+                },
+                onSleep = onSleep,
+                onBedside = {
+                    showTrackActions = false
+                    callbacks.onBedside()
+                },
+                onHide = {
+                    showTrackActions = false
+                    callbacks.onHideTrack(entry)
+                },
+                onArtist = {
+                    showTrackActions = false
+                    callbacks.onGoToArtist(entry.artist)
+                },
+                onAlbum = {
+                    showTrackActions = false
+                    callbacks.onGoToAlbum(entry.album)
+                },
+                onReclassify = { category ->
+                    showTrackActions = false
+                    callbacks.onReclassify(entry, category)
+                },
+                onDelete = {
+                    showTrackActions = false
+                    callbacks.onDeleteTrack(entry)
+                },
+            ),
+        )
     }
 }
 

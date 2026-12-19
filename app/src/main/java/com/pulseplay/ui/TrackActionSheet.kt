@@ -2,14 +2,19 @@
 
 package com.pulseplay.ui
 
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -17,12 +22,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -37,6 +40,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
@@ -46,15 +50,23 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pulseplay.library.MediaEntry
@@ -64,6 +76,9 @@ import com.pulseplay.ui.theme.Surface
 import com.pulseplay.ui.theme.TextMuted
 import com.pulseplay.ui.theme.TextPrimary
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.ln
 import kotlin.math.roundToInt
 
 data class TrackActionState(
@@ -73,6 +88,7 @@ data class TrackActionState(
     val speed: Float,
     val pitch: Float,
     val sleepMinutes: Int?,
+    val linkPitchToSpeed: Boolean = false,
 )
 
 data class TrackActionCallbacks(
@@ -82,7 +98,7 @@ data class TrackActionCallbacks(
     val onShare: () -> Unit,
     val onSaveTags: (String, String, String, Uri?, Boolean) -> Unit,
     val onRestore: () -> Unit,
-    val onSpeedPitch: (Float, Float) -> Unit,
+    val onSpeedPitch: (Float, Float, Boolean) -> Unit,
     val onRingtone: (Int) -> Unit,
     val onSleep: (Int?) -> Unit,
     val onBedside: () -> Unit,
@@ -95,6 +111,7 @@ data class TrackActionCallbacks(
 
 @Composable
 fun TrackActionSheet(state: TrackActionState, callbacks: TrackActionCallbacks) {
+    val context = LocalContext.current
     val entry = state.entry
     val palette = state.palette
     var editing by remember(entry.mediaKey) { mutableStateOf(false) }
@@ -103,11 +120,28 @@ fun TrackActionSheet(state: TrackActionState, callbacks: TrackActionCallbacks) {
     var showTimer by remember(entry.mediaKey) { mutableStateOf(false) }
     var showRingtone by remember(entry.mediaKey) { mutableStateOf(false) }
     var confirmDelete by remember(entry.mediaKey) { mutableStateOf(false) }
-    var customTitle by remember(entry.mediaKey) { mutableStateOf(entry.title) }
-    var customArtist by remember(entry.mediaKey) { mutableStateOf(entry.artist) }
-    var customAlbum by remember(entry.mediaKey) { mutableStateOf(entry.album) }
+    var customTitle by remember(entry.mediaKey, entry.title) { mutableStateOf(entry.title) }
+    var customArtist by remember(entry.mediaKey, entry.artist) { mutableStateOf(entry.artist) }
+    var customAlbum by remember(entry.mediaKey, entry.album) { mutableStateOf(entry.album) }
     var useAlbumCover by remember(entry.mediaKey) { mutableStateOf(false) }
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { selectedCover = it }
+    val previewBitmap by produceState<android.graphics.Bitmap?>(initialValue = null, key1 = selectedCover) {
+        val uri = selectedCover
+        value = if (uri == null) null else withContext(Dispatchers.IO) {
+            runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(uri)?.use {
+                    BitmapFactory.decodeStream(it, null, bounds)
+                }
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+                var sample = 1
+                while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) sample *= 2
+                context.contentResolver.openInputStream(uri)?.use {
+                    BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+                }
+            }.getOrNull()
+        }
+    }
 
     ModalBottomSheet(onDismissRequest = callbacks.onDismiss, containerColor = palette.background) {
         Column(
@@ -116,7 +150,19 @@ fun TrackActionSheet(state: TrackActionState, callbacks: TrackActionCallbacks) {
             verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Artwork(entry, Modifier.size(82.dp), accent = palette.accent)
+                Box(Modifier.size(82.dp).clip(RoundedCornerShape(18.dp))) {
+                    val preview = previewBitmap
+                    if (editing && preview != null) {
+                        Image(
+                            bitmap = preview.asImageBitmap(),
+                            contentDescription = entry.displayTitle(tx("Untitled media")),
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop,
+                        )
+                    } else {
+                        Artwork(entry, Modifier.fillMaxSize(), accent = palette.accent)
+                    }
+                }
                 Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                     Text(entry.displayTitle(tx("Untitled media")), color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                     Text(entry.displayArtist(tx("Unknown artist")), color = TextMuted, fontSize = 12.sp, maxLines = 1)
@@ -137,12 +183,20 @@ fun TrackActionSheet(state: TrackActionState, callbacks: TrackActionCallbacks) {
                     Text(tx("Use for album"), color = TextMuted, fontSize = 12.sp)
                     Switch(checked = useAlbumCover, onCheckedChange = { useAlbumCover = it })
                 }
-                Row {
-                    TextButton(onClick = callbacks.onRestore) { Text(tx("Restore original")) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = {
+                        selectedCover = null
+                        editing = false
+                        callbacks.onRestore()
+                    }) { Text(tx("Restore original")) }
                     Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { editing = false }) { Text(tx("Cancel")) }
+                    TextButton(onClick = {
+                        selectedCover = null
+                        editing = false
+                    }) { Text(tx("Cancel")) }
                     TextButton(onClick = {
                         callbacks.onSaveTags(customTitle.trim(), customArtist.trim(), customAlbum.trim(), selectedCover, useAlbumCover)
+                        selectedCover = null
                         editing = false
                     }) { Text(tx("Save")) }
                 }
@@ -169,6 +223,7 @@ fun TrackActionSheet(state: TrackActionState, callbacks: TrackActionCallbacks) {
                 }
                 ActionEntry(Icons.Rounded.Delete, "Delete", Color(0xFFFF8B80)) { confirmDelete = true }
             }
+            Spacer(Modifier.height(14.dp))
         }
     }
 
@@ -176,6 +231,7 @@ fun TrackActionSheet(state: TrackActionState, callbacks: TrackActionCallbacks) {
         SpeedPitchSheet(
             initialSpeed = state.speed,
             initialPitch = state.pitch,
+            initialLinked = state.linkPitchToSpeed,
             palette = palette,
             onDismiss = { showSpeed = false },
             onApply = callbacks.onSpeedPitch,
@@ -247,47 +303,104 @@ private fun ActionEntry(icon: androidx.compose.ui.graphics.vector.ImageVector, l
     }
 }
 
+fun linkedSemitonesForSpeed(speed: Float): Float =
+    (12f * ln(speed.coerceIn(0.25f, 3f)) / ln(2f)).coerceIn(-12f, 12f)
+
 @Composable
-private fun SpeedPitchSheet(
+fun SpeedPitchSheet(
     initialSpeed: Float,
     initialPitch: Float,
+    initialLinked: Boolean = false,
     palette: PulsePalette,
     onDismiss: () -> Unit,
-    onApply: (Float, Float) -> Unit,
+    onApply: (Float, Float, Boolean) -> Unit,
 ) {
     var speed by remember(initialSpeed) { mutableFloatStateOf(initialSpeed.coerceIn(0.25f, 3f)) }
     var pitch by remember(initialPitch) { mutableFloatStateOf(initialPitch.coerceIn(-12f, 12f)) }
-    var linked by remember { mutableStateOf(false) }
+    var linked by remember(initialLinked) { mutableStateOf(initialLinked) }
+    val roundedPitch = pitch.roundToInt()
+    val pitchText = if (roundedPitch > 0) "+$roundedPitch st" else "$roundedPitch st"
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = palette.background) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Text(tx("Speed & Pitch"), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-            Text("${tx("Speed")}: ${String.format(Locale.US, "%.2f", speed)}x", color = TextPrimary)
-            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
-                Slider(value = speed, onValueChange = {
-                    speed = it
-                    if (linked) pitch = ((it - 1f) * 12f).coerceIn(-12f, 12f)
-                }, valueRange = 0.25f..3f)
+            Text(
+                "${tx("Speed")}: ${ltrIsolate(String.format(Locale.US, "%.2fx", speed))}",
+                color = TextPrimary,
+            )
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Slider(
+                    value = speed,
+                    onValueChange = { next ->
+                        speed = next.coerceIn(0.25f, 3f)
+                        if (linked) pitch = linkedSemitonesForSpeed(speed)
+                    },
+                    valueRange = 0.25f..3f,
+                )
             }
-            Text("${tx("Pitch")}: ${pitch.roundToInt()} st", color = TextPrimary)
-            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
-                Slider(value = pitch, onValueChange = { pitch = it }, valueRange = -12f..12f)
+            Text("${tx("Pitch")}: ${ltrIsolate(pitchText)}", color = TextPrimary)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Slider(
+                    value = pitch,
+                    onValueChange = { next ->
+                        pitch = next.coerceIn(-12f, 12f)
+                        if (linked) linked = false
+                    },
+                    valueRange = -12f..12f,
+                )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tx("Link Pitch to Speed"), color = TextPrimary, modifier = Modifier.weight(1f))
-                Switch(checked = linked, onCheckedChange = { linked = it })
+                Switch(
+                    checked = linked,
+                    onCheckedChange = { enable ->
+                        linked = enable
+                        if (enable) pitch = linkedSemitonesForSpeed(speed)
+                    },
+                )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                listOf("0.75x" to 0.75f, "1.0x" to 1f, "1.25x" to 1.25f, "1.5x" to 1.5f, "2.0x" to 2f).forEach { (label, preset) ->
-                    TextButton(onClick = {
-                        speed = preset
-                        if (linked) pitch = ((preset - 1f) * 12f).coerceIn(-12f, 12f)
-                    }) { Text(label) }
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(
+                        "0.25x" to 0.25f,
+                        "0.5x" to 0.5f,
+                        "0.75x" to 0.75f,
+                        "1.0x" to 1f,
+                        "1.25x" to 1.25f,
+                        "1.5x" to 1.5f,
+                        "2.0x" to 2f,
+                        "2.5x" to 2.5f,
+                        "3.0x" to 3f,
+                    ).forEach { (label, preset) ->
+                        FilterChip(
+                            selected = kotlin.math.abs(speed - preset) < 0.03f,
+                            onClick = {
+                                speed = preset
+                                if (linked) pitch = linkedSemitonesForSpeed(preset)
+                            },
+                            label = { Text(label, fontSize = 12.sp) },
+                        )
+                    }
                 }
             }
-            Row {
-                TextButton(onClick = { speed = 1f; pitch = 0f; linked = false; onApply(1f, 0f) }) { Text(tx("Reset")) }
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                TextButton(onClick = {
+                    speed = 1f
+                    pitch = 0f
+                    linked = false
+                    onApply(1f, 0f, false)
+                }) { Text(tx("Reset")) }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { onApply(speed, pitch); onDismiss() }) { Text(tx("Apply")) }
+                TextButton(onClick = onDismiss) { Text(tx("Cancel")) }
+                TextButton(onClick = {
+                    onApply(speed.coerceIn(0.25f, 3f), pitch.coerceIn(-12f, 12f), linked)
+                    onDismiss()
+                }) { Text(tx("Apply")) }
             }
         }
     }
