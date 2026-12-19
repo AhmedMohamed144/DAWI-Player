@@ -107,6 +107,11 @@ class AudioFxController(
         null
     }
 
+    fun levelLabel(displayValue: Float): String {
+        val db = ((displayValue - 0.5f) * 24f).toInt()
+        return "$db dB"
+    }
+
     companion object {
         val presetNames = listOf(
             "Normal", "Classical", "Dance", "Flat", "Folk",

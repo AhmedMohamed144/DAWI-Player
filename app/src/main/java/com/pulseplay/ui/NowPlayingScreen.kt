@@ -27,13 +27,12 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -46,6 +45,7 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
@@ -57,7 +57,9 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -72,20 +74,24 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.LayoutDirection
 import com.pulseplay.playback.LrcLyrics
 import com.pulseplay.playback.LyricLine
-import com.pulseplay.ui.theme.Ink
-import com.pulseplay.ui.theme.Mint
+import com.pulseplay.playback.LyricOrigin
 import com.pulseplay.ui.theme.TextMuted
 import com.pulseplay.ui.theme.TextPrimary
 import com.pulseplay.ui.theme.PulseTheme
 import com.pulseplay.ui.theme.PulsePalette
 import com.pulseplay.ui.theme.pulsePalette
+import com.pulseplay.ui.theme.ThemePreviewCard
 import com.pulseplay.library.MediaEntry
 
 @Composable
@@ -96,10 +102,12 @@ fun NowPlayingScreen(
     durationMs: Long,
     audioSessionId: Int,
     theme: PulseTheme = PulseTheme.CoverGlow,
-    coverAccent: Color = Color(0xFF31523D),
+    coverAccent: Color = Color(0xFFE15A45),
     blurredBackdrop: Boolean = true,
     queue: List<MediaEntry> = emptyList(),
     lyrics: List<LyricLine>,
+    lyricOrigin: LyricOrigin = LyricOrigin.None,
+    lyricsFolderConfigured: Boolean = false,
     onClose: () -> Unit,
     onAccent: (Color) -> Unit = {},
     onBlurBackdrop: (Boolean) -> Unit = {},
@@ -115,6 +123,7 @@ fun NowPlayingScreen(
     onQueueJump: (Int) -> Unit = {},
     onQueueReorder: (List<MediaEntry>) -> Unit = {},
     onLoadLyrics: () -> Unit,
+    onSetLyricsFolder: () -> Unit = {},
 ) {
     var showLyrics by remember { mutableStateOf(false) }
     var liked by remember(entry?.id) { mutableStateOf(false) }
@@ -127,10 +136,12 @@ fun NowPlayingScreen(
     var shuffleEnabled by remember { mutableStateOf(false) }
     var repeatMode by remember { mutableStateOf(0) }
     var speed by remember { mutableFloatStateOf(1f) }
+    var lyricFontScale by remember { mutableFloatStateOf(1f) }
+    var lyricOffsetMs by remember { mutableStateOf(0L) }
     var sampledAccent by remember(entry?.id) { mutableStateOf(coverAccent) }
     val palette = pulsePalette(theme, sampledAccent)
     val backdrop by animateColorAsState(
-        targetValue = palette.secondary.copy(alpha = 0.42f),
+        targetValue = palette.accentGlow.copy(alpha = 0.42f),
         label = "cover matched background",
     )
     val playRotation by animateFloatAsState(
@@ -147,7 +158,7 @@ fun NowPlayingScreen(
     )
     val maxDuration = durationMs.coerceAtLeast(1L)
     val listState = rememberLazyListState()
-    val activeLyric = LrcLyrics.activeLine(lyrics, positionMs)
+    val activeLyric = LrcLyrics.activeLine(lyrics, positionMs - lyricOffsetMs)
 
     LaunchedEffect(activeLyric, showLyrics, lyrics.size) {
         if (showLyrics && lyrics.isNotEmpty()) {
@@ -157,7 +168,15 @@ fun NowPlayingScreen(
 
     Box(
         Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(palette.background, backdrop, palette.background))
+            Brush.radialGradient(
+                colors = listOf(
+                    backdrop,
+                    palette.accent.copy(alpha = 0.28f),
+                    palette.secondary.copy(alpha = 0.18f),
+                    palette.background,
+                ),
+                center = androidx.compose.ui.geometry.Offset.Unspecified,
+            ),
         ),
     ) {
         if (blurredBackdrop) {
@@ -177,7 +196,7 @@ fun NowPlayingScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 IconButton(onClick = onClose) {
-                    Icon(Icons.Rounded.ArrowBack, contentDescription = tx("Back to library"), tint = TextPrimary)
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tx("Back to library"), tint = TextPrimary)
                 }
                 Row(
                     Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.18f)).padding(horizontal = 4.dp),
@@ -231,8 +250,15 @@ fun NowPlayingScreen(
                             lines = lyrics,
                             activeLine = activeLyric,
                             listState = listState,
-                            onLineTap = onSeek,
+                            origin = lyricOrigin,
+                            folderConfigured = lyricsFolderConfigured,
+                            fontScale = lyricFontScale,
+                            offsetMs = lyricOffsetMs,
+                            onFontScale = { lyricFontScale = it },
+                            onOffset = { lyricOffsetMs = it },
+                            onLineTap = { onSeek((it + lyricOffsetMs).coerceAtLeast(0L)) },
                             onLoadLyrics = onLoadLyrics,
+                            onSetLyricsFolder = onSetLyricsFolder,
                         )
                     } else {
                         Column(
@@ -243,7 +269,7 @@ fun NowPlayingScreen(
                             Box(Modifier.fillMaxWidth(0.82f).aspectRatio(1f)) {
                                 Artwork(
                                     entry = entry,
-                                    modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                    modifier = Modifier.fillMaxSize(0.84f).align(Alignment.Center).clip(CircleShape),
                                     onAccent = {
                                         sampledAccent = it
                                         onAccent(it)
@@ -253,7 +279,7 @@ fun NowPlayingScreen(
                                     MusicVisualizer(
                                         playing = isPlaying,
                                         style = visualizerStyle,
-                                        accent = Mint,
+                                        accent = palette.accent,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }
@@ -263,7 +289,7 @@ fun NowPlayingScreen(
                                 MusicVisualizer(
                                     playing = isPlaying,
                                     style = visualizerStyle,
-                                    accent = Mint,
+                                    accent = palette.accent,
                                     modifier = Modifier.fillMaxWidth().height(68.dp),
                                 )
                             } else {
@@ -291,20 +317,22 @@ fun NowPlayingScreen(
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(textDirection = TextDirection.ContentOrLtr),
                         )
                         Text(
-                            entry?.artist?.takeIf(String::isNotBlank) ?: tx("PulsePlay · Offline"),
+                            entry?.displayArtist(tx("Unknown artist")) ?: tx("PulsePlay · Offline"),
                             color = TextMuted,
                             fontSize = 14.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(textDirection = TextDirection.ContentOrLtr),
                         )
                     }
                     IconButton(onClick = { liked = !liked }) {
                         Icon(
                             if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                             contentDescription = tx(if (liked) "Unlike" else "Like"),
-                            tint = if (liked) Mint else TextMuted,
+                            tint = if (liked) palette.accent else TextMuted,
                             modifier = Modifier.graphicsLayer(scaleX = heartScale, scaleY = heartScale),
                         )
                     }
@@ -319,99 +347,108 @@ fun NowPlayingScreen(
                 ) {
                     Text(
                         tx("Player"),
-                        color = if (!showLyrics) Mint else TextMuted,
+                        color = if (!showLyrics) palette.accent else TextMuted,
                         modifier = Modifier.clickable { showLyrics = false }.padding(9.dp),
                     )
                     Text(
                         tx("Lyrics"),
-                        color = if (showLyrics) Mint else TextMuted,
+                        color = if (showLyrics) palette.accent else TextMuted,
                         modifier = Modifier.clickable { showLyrics = true }.padding(9.dp),
                     )
                 }
             }
-            ThinSlider(
-                value = (positionMs.toFloat() / maxDuration).coerceIn(0f, 1f),
-                onValueChange = { onSeek((it * maxDuration).toLong()) },
-                modifier = Modifier.fillMaxWidth(),
-                accent = palette.primary,
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatTime(positionMs), color = TextMuted, fontSize = 11.sp)
-                Text(if (durationMs > 0) formatTime(durationMs) else "—:—", color = TextMuted, fontSize = 11.sp)
-            }
-            Spacer(Modifier.height(13.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                IconButton(onClick = { shuffleEnabled = !shuffleEnabled; onShuffle() }) {
-                    Icon(Icons.Rounded.Shuffle, contentDescription = tx("Shuffle"), tint = if (shuffleEnabled) palette.primary else TextMuted)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                ThinSlider(
+                    value = (positionMs.toFloat() / maxDuration).coerceIn(0f, 1f),
+                    onValueChange = { onSeek((it * maxDuration).toLong()) },
+                    modifier = Modifier.fillMaxWidth(),
+                    accent = palette.accent,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(formatTime(positionMs), color = TextMuted, fontSize = 11.sp, style = TextStyle(textDirection = TextDirection.Ltr))
+                    Text(if (durationMs > 0) formatTime(durationMs) else "—:—", color = TextMuted, fontSize = 11.sp, style = TextStyle(textDirection = TextDirection.Ltr))
                 }
-                IconButton(onClick = { skipPulse = !skipPulse; onPrevious() }) {
-                    Icon(
-                        Icons.Rounded.SkipPrevious,
-                        contentDescription = tx("Previous track"),
-                        tint = TextPrimary,
-                        modifier = Modifier.size(34.dp).graphicsLayer(rotationZ = -skipRotation),
-                    )
-                }
-                Box(
-                    Modifier.size(72.dp).clip(CircleShape).background(Mint),
-                    contentAlignment = Alignment.Center,
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
-                    IconButton(onClick = onPlayPause, modifier = Modifier.size(72.dp)) {
+                    IconButton(onClick = { shuffleEnabled = !shuffleEnabled; onShuffle() }) {
+                        Icon(Icons.Rounded.Shuffle, contentDescription = tx("Shuffle"), tint = if (shuffleEnabled) palette.primary else TextMuted)
+                    }
+                    IconButton(onClick = { skipPulse = !skipPulse; onPrevious() }) {
                         Icon(
-                            if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = tx(if (isPlaying) "Pause" else "Play"),
-                            tint = Ink,
-                            modifier = Modifier.size(42.dp).graphicsRotation(playRotation),
+                            Icons.Rounded.SkipPrevious,
+                            contentDescription = tx("Previous track"),
+                            tint = TextPrimary,
+                            modifier = Modifier.size(34.dp).graphicsLayer(rotationZ = -skipRotation),
+                        )
+                    }
+                    Box(
+                        Modifier.size(72.dp).clip(CircleShape).background(palette.accent),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        IconButton(onClick = onPlayPause, modifier = Modifier.size(72.dp)) {
+                            Icon(
+                                if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = tx(if (isPlaying) "Pause" else "Play"),
+                                tint = palette.onAccent(),
+                                modifier = Modifier.size(42.dp).graphicsRotation(playRotation),
+                            )
+                        }
+                    }
+                    IconButton(onClick = { skipPulse = !skipPulse; onNext() }) {
+                        Icon(
+                            Icons.Rounded.SkipNext,
+                            contentDescription = tx("Next track"),
+                            tint = TextPrimary,
+                            modifier = Modifier.size(34.dp).graphicsLayer(rotationZ = skipRotation),
+                        )
+                    }
+                    IconButton(onClick = {
+                        repeatMode = (repeatMode + 1) % 3
+                        onRepeat(repeatMode)
+                    }) {
+                        Icon(
+                            if (repeatMode == 2) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                            contentDescription = tx(if (repeatMode == 0) "Repeat off" else if (repeatMode == 1) "Repeat all" else "Repeat one"),
+                            tint = if (repeatMode == 0) TextMuted else palette.primary,
                         )
                     }
                 }
-                IconButton(onClick = { skipPulse = !skipPulse; onNext() }) {
-                    Icon(
-                        Icons.Rounded.SkipNext,
-                        contentDescription = tx("Next track"),
-                        tint = TextPrimary,
-                        modifier = Modifier.size(34.dp).graphicsLayer(rotationZ = skipRotation),
-                    )
-                }
-                IconButton(onClick = {
-                    repeatMode = (repeatMode + 1) % 3
-                    onRepeat(repeatMode)
-                }) {
-                    Icon(
-                        if (repeatMode == 2) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                        contentDescription = tx(if (repeatMode == 0) "Repeat off" else if (repeatMode == 1) "Repeat all" else "Repeat one"),
-                        tint = if (repeatMode == 0) TextMuted else palette.primary,
-                    )
-                }
             }
+            Spacer(Modifier.height(13.dp))
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 13.dp),
+                Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 listOf(
-                    "Sound studio" to { showEffects = true },
-                    "Lyrics" to { showLyrics = !showLyrics },
-                    "Speed" to {
+                    Triple("Sound studio", Icons.Rounded.GraphicEq) { showEffects = true },
+                    Triple("Lyrics", Icons.Rounded.Description) { showLyrics = !showLyrics },
+                    Triple("Speed", Icons.Rounded.Speed) {
                         speed = if (speed >= 2f) 0.5f else (speed + 0.25f).coerceAtMost(2f)
                         onSpeed(speed)
                     },
-                    "Sleep timer" to { showSleep = true },
-                    "Queue" to { showQueue = true },
-                ).forEach { (label, action) ->
-                    val shown = if (label == "Speed") "${tx(label)} ${String.format(java.util.Locale.US, "%.2f", speed).trimEnd('0').trimEnd('.')}x"
-                    else tx(label)
-                    Text(
-                        shown,
-                        color = if (label == "Sound studio") palette.primary else TextPrimary,
-                        fontSize = 11.sp,
-                        modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.06f))
-                            .clickable(onClick = action).padding(horizontal = 8.dp, vertical = 8.dp),
-                    )
+                    Triple("Sleep timer", Icons.Rounded.Timer) { showSleep = true },
+                    Triple("Queue", Icons.AutoMirrored.Rounded.QueueMusic) { showQueue = true },
+                ).forEach { (label, icon, action) ->
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                            .clickable(onClick = action).padding(vertical = 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(19.dp))
+                        Text(
+                            if (label == "Speed") "${tx(label)} ${String.format(java.util.Locale.US, "%.2f", speed).trimEnd('0').trimEnd('.')}x" else tx(label),
+                            color = TextPrimary,
+                            fontSize = 9.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
         }
@@ -430,26 +467,27 @@ fun NowPlayingScreen(
                 ) {
                     items(PulseTheme.entries) { option ->
                         val optionPalette = pulsePalette(option, if (option == PulseTheme.CoverGlow) sampledAccent else null)
-                        Column(
-                            Modifier.height(78.dp).clip(RoundedCornerShape(16.dp))
-                                .background(optionPalette.background)
-                                .clickable {
-                                    onTheme(option)
-                                    showThemeGallery = false
-                                }.padding(10.dp),
-                        ) {
-                            Text(tx(option.title), color = if (optionPalette.isLight) Color(0xFF202428) else TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.weight(1f))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Box(Modifier.size(20.dp).clip(CircleShape).background(optionPalette.primary))
-                                Box(Modifier.size(20.dp).clip(CircleShape).background(optionPalette.secondary))
-                            }
-                        }
+                        ThemePreviewCard(
+                            title = tx(option.title),
+                            palette = optionPalette,
+                            selected = option == theme,
+                            onClick = {
+                                onTheme(option)
+                                showThemeGallery = false
+                            },
+                        )
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(tx("Blurred artwork backdrop"), color = TextPrimary)
-                    Switch(checked = blurredBackdrop, onCheckedChange = onBlurBackdrop)
+                    Switch(
+                        checked = blurredBackdrop,
+                        onCheckedChange = onBlurBackdrop,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = palette.onAccent(),
+                            checkedTrackColor = palette.accent,
+                        ),
+                    )
                 }
             }
         }
@@ -508,7 +546,7 @@ fun NowPlayingScreen(
     }
 
     if (showEffects) {
-        AudioFxSheet(audioSessionId = audioSessionId, onDismiss = { showEffects = false })
+        AudioFxSheet(audioSessionId = audioSessionId, palette = palette, onDismiss = { showEffects = false })
     }
 }
 
@@ -517,8 +555,15 @@ private fun LyricsPage(
     lines: List<LyricLine>,
     activeLine: Int,
     listState: androidx.compose.foundation.lazy.LazyListState,
+    origin: LyricOrigin,
+    folderConfigured: Boolean,
+    fontScale: Float,
+    offsetMs: Long,
+    onFontScale: (Float) -> Unit,
+    onOffset: (Long) -> Unit,
     onLineTap: (Long) -> Unit,
     onLoadLyrics: () -> Unit,
+    onSetLyricsFolder: () -> Unit,
 ) {
     if (lines.isEmpty()) {
         Column(
@@ -532,25 +577,91 @@ private fun LyricsPage(
             Spacer(Modifier.height(6.dp))
             Text(tx("Load an .lrc file stored on this device."), color = TextMuted, textAlign = TextAlign.Center)
             Spacer(Modifier.height(16.dp))
-            Text(tx("Choose LRC file"), color = Mint, modifier = Modifier.clickable(onClick = onLoadLyrics).padding(10.dp))
+            Text(tx("Choose LRC file"), color = TextPrimary, modifier = Modifier.clickable(onClick = onLoadLyrics).padding(10.dp))
+            Text(
+                tx(if (folderConfigured) "Lyrics folder ready" else "Set Lyrics Folder"),
+                color = TextMuted,
+                modifier = Modifier.clickable(onClick = onSetLyricsFolder).padding(10.dp),
+            )
         }
     } else {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(19.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 45.dp),
-        ) {
-            itemsIndexed(lines) { index, line ->
-                Text(
-                    line.text,
-                    color = if (index == activeLine) Mint else TextPrimary.copy(alpha = 0.48f),
-                    fontSize = if (index == activeLine) 22.sp else 17.sp,
-                    fontWeight = if (index == activeLine) FontWeight.Bold else FontWeight.Medium,
-                    lineHeight = 28.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().clickable { onLineTap(line.timeMs) }.padding(horizontal = 8.dp),
-                )
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        tx(origin.label),
+                        color = TextPrimary,
+                        fontSize = 10.sp,
+                        modifier = Modifier.clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .padding(horizontal = 9.dp, vertical = 5.dp),
+                        style = TextStyle(textDirection = TextDirection.ContentOrLtr),
+                    )
+                    Text(
+                        tx(if (folderConfigured) "Lyrics folder ready" else "Set Lyrics Folder"),
+                        color = TextMuted,
+                        modifier = Modifier.clickable(onClick = onSetLyricsFolder).padding(5.dp),
+                        fontSize = 10.sp,
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        "−0.5s",
+                        color = TextPrimary,
+                        modifier = Modifier.clickable { onOffset(offsetMs - 500L) }.padding(7.dp),
+                        fontSize = 11.sp,
+                        style = TextStyle(textDirection = TextDirection.Ltr),
+                    )
+                    Text(
+                        ltrIsolate("%+.1fs".format(java.util.Locale.US, offsetMs / 1_000f)),
+                        color = TextMuted,
+                        fontSize = 11.sp,
+                        style = TextStyle(textDirection = TextDirection.Ltr),
+                    )
+                    Text(
+                        "+0.5s",
+                        color = TextPrimary,
+                        modifier = Modifier.clickable { onOffset(offsetMs + 500L) }.padding(7.dp),
+                        fontSize = 11.sp,
+                        style = TextStyle(textDirection = TextDirection.Ltr),
+                    )
+                    Text(
+                        "A−",
+                        color = TextPrimary,
+                        modifier = Modifier.clickable { onFontScale((fontScale - 0.1f).coerceAtLeast(0.8f)) }.padding(6.dp),
+                    )
+                    Text(
+                        "A+",
+                        color = TextPrimary,
+                        modifier = Modifier.clickable { onFontScale((fontScale + 0.1f).coerceAtMost(1.5f)) }.padding(6.dp),
+                    )
+                }
+            }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(19.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 24.dp),
+            ) {
+                itemsIndexed(lines) { index, line ->
+                    Text(
+                        line.text,
+                        color = if (index == activeLine) TextPrimary else TextPrimary.copy(alpha = 0.48f),
+                        fontSize = (if (index == activeLine) 22f else 17f).times(fontScale).sp,
+                        fontWeight = if (index == activeLine) FontWeight.Bold else FontWeight.Medium,
+                        lineHeight = 28.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().clickable { onLineTap(line.timeMs) }.padding(horizontal = 8.dp),
+                    )
+                }
             }
         }
     }

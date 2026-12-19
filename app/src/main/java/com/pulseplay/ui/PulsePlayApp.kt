@@ -4,6 +4,7 @@ package com.pulseplay.ui
 
 import android.Manifest
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -26,9 +27,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -37,6 +40,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -50,6 +55,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -68,6 +76,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -77,6 +86,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextDirection
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -85,28 +96,34 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.pulseplay.library.LocalMediaRepository
+import com.pulseplay.library.LibraryFilter
 import com.pulseplay.library.MediaEntry
+import com.pulseplay.library.passesLibrary
 import com.pulseplay.data.PlaylistEntity
 import com.pulseplay.data.PlaylistRepository
 import com.pulseplay.data.PlaylistTrackEntity
 import com.pulseplay.data.PulsePlayDatabase
 import com.pulseplay.playback.LyricLine
 import com.pulseplay.playback.LrcLyrics
+import com.pulseplay.playback.LyricOrigin
+import com.pulseplay.playback.ResolvedLyrics
 import com.pulseplay.playback.PlaybackService
 import com.pulseplay.playback.PlaybackAudioSession
 import com.pulseplay.ui.theme.Elevated
 import com.pulseplay.ui.theme.Ink
-import com.pulseplay.ui.theme.Mint
 import com.pulseplay.ui.theme.Surface
 import com.pulseplay.ui.theme.TextMuted
 import com.pulseplay.ui.theme.TextPrimary
 import com.pulseplay.ui.theme.PulseTheme
 import com.pulseplay.ui.theme.pulsePalette
+import com.pulseplay.ui.theme.ThemePreviewCard
 import kotlinx.coroutines.Dispatchers
 import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
+import kotlin.math.roundToInt
 
 @Composable
 fun PulsePlayApp() {
@@ -131,7 +148,7 @@ fun PulsePlayApp() {
     val theme = remember(themeName) {
         PulseTheme.entries.firstOrNull { it.name == themeName } ?: PulseTheme.CoverGlow
     }
-    var coverAccent by remember { mutableStateOf(Color(0xFF31523D)) }
+    var coverAccent by remember { mutableStateOf(Color(0xFFE15A45)) }
     var blurredBackdrop by remember {
         mutableStateOf(preferences.getBoolean("blurred_backdrop", true))
     }
@@ -145,18 +162,64 @@ fun PulsePlayApp() {
     var isPlaying by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
-    var songs by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
-    var videos by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
+    var allSongs by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
+    var allVideos by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
     var currentEntry by remember { mutableStateOf<MediaEntry?>(null) }
     var activeQueue by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
     var lyrics by remember { mutableStateOf<List<LyricLine>>(emptyList()) }
+    var lyricOrigin by remember { mutableStateOf(LyricOrigin.None) }
+    var lyricsTree by remember { mutableStateOf(preferences.getString("lyrics_tree", null)) }
+    val lyricsCache = remember { mutableMapOf<Long, ResolvedLyrics>() }
+    var minAudioSeconds by remember { mutableStateOf(preferences.getInt("min_audio_seconds", 30)) }
+    var excludeWhatsApp by remember { mutableStateOf(preferences.getBoolean("exclude_whatsapp", true)) }
+    var excludeTelegram by remember { mutableStateOf(preferences.getBoolean("exclude_telegram", false)) }
+    var hideWhatsAppVideos by remember { mutableStateOf(preferences.getBoolean("hide_whatsapp_videos", true)) }
+    var hiddenFolders by remember {
+        mutableStateOf(preferences.getStringSet("hidden_folders", emptySet())?.toSet().orEmpty())
+    }
+    var scanGeneration by remember { mutableLongStateOf(0L) }
     var libraryError by remember { mutableStateOf<String?>(null) }
     var controllerError by remember { mutableStateOf<String?>(null) }
     val playlistRepository = remember(context) {
         PlaylistRepository(PulsePlayDatabase.get(context))
     }
     val playlists by playlistRepository.observePlaylists().collectAsState(initial = emptyList())
+    var playlistPreviews by remember { mutableStateOf<Map<Long, MediaEntry>>(emptyMap()) }
+    LaunchedEffect(playlists) {
+        playlistPreviews = withContext(Dispatchers.IO) {
+            playlists.mapNotNull { playlist ->
+                val track = playlistRepository.observeTracks(playlist.id).first().firstOrNull()
+                    ?: return@mapNotNull null
+                playlist.id to MediaEntry(
+                    id = track.mediaId,
+                    uri = android.net.Uri.parse(track.uri),
+                    title = track.title,
+                    artist = track.artist,
+                    album = playlist.name,
+                    durationMs = track.durationMs,
+                )
+            }.toMap()
+        }
+    }
     val audioSessionId by PlaybackAudioSession.sessionId.collectAsState()
+    val palette = pulsePalette(theme, coverAccent)
+    val libraryFilter = remember(
+        minAudioSeconds,
+        excludeWhatsApp,
+        excludeTelegram,
+        hideWhatsAppVideos,
+        hiddenFolders,
+    ) {
+        LibraryFilter(
+            minDurationMs = minAudioSeconds * 1_000L,
+            excludeWhatsApp = excludeWhatsApp,
+            excludeTelegram = excludeTelegram,
+            hideWhatsAppVideos = hideWhatsAppVideos,
+            hiddenFolders = hiddenFolders,
+        )
+    }
+    val songs = remember(allSongs, libraryFilter) { allSongs.filter { it.passesLibrary(libraryFilter) } }
+    val videos = remember(allVideos, libraryFilter) { allVideos.filter { it.passesLibrary(libraryFilter) } }
 
     val audioPermission = remember {
         if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
@@ -206,6 +269,11 @@ fun PulsePlayApp() {
                         controllerError = "No timestamped lyrics were found in that .lrc file."
                     } else {
                         lyrics = parsed
+                        lyricOrigin = LyricOrigin.Manual
+                        currentEntry?.let { entry ->
+                            withContext(Dispatchers.IO) { LrcLyrics.saveManual(context, entry.id, source) }
+                            lyricsCache[entry.id] = ResolvedLyrics(parsed, LyricOrigin.Manual)
+                        }
                         controllerError = null
                     }
                 } catch (error: IOException) {
@@ -216,17 +284,52 @@ fun PulsePlayApp() {
             }
         }
     }
+    val lyricsFolderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+                currentEntry?.id?.let(lyricsCache::remove)
+                lyricsTree = uri.toString()
+                preferences.edit().putString("lyrics_tree", uri.toString()).apply()
+            } catch (error: SecurityException) {
+                controllerError = "PulsePlay could not keep access to the selected lyrics folder."
+            }
+        }
+    }
 
-    LaunchedEffect(hasAudioPermission, hasVideoPermission) {
+    LaunchedEffect(hasAudioPermission, hasVideoPermission, scanGeneration) {
         if (!hasAudioPermission && !hasVideoPermission) return@LaunchedEffect
         libraryError = null
         try {
             val repository = LocalMediaRepository(context.contentResolver)
             if (hasAudioPermission) {
-                songs = withContext(Dispatchers.IO) { repository.songs() }
+                allSongs = withContext(Dispatchers.IO) {
+                    repository.songs(
+                        LibraryFilter(
+                            minDurationMs = 0L,
+                            excludeWhatsApp = false,
+                            excludeTelegram = false,
+                            hideWhatsAppVideos = false,
+                        ),
+                    )
+                }
             }
             if (hasVideoPermission) {
-                videos = withContext(Dispatchers.IO) { repository.videos() }
+                allVideos = withContext(Dispatchers.IO) {
+                    repository.videos(
+                        LibraryFilter(
+                            minDurationMs = 0L,
+                            excludeWhatsApp = false,
+                            excludeTelegram = false,
+                            hideWhatsAppVideos = false,
+                        ),
+                    )
+                }
             }
         } catch (error: SecurityException) {
             libraryError = "Media access was denied. Review the permission and try again."
@@ -235,6 +338,29 @@ fun PulsePlayApp() {
         } catch (error: IllegalStateException) {
             libraryError = "The device media library could not be read: ${error.message ?: "media provider unavailable"}"
         }
+    }
+    LaunchedEffect(currentEntry?.id, lyricsTree) {
+        val entry = currentEntry ?: run {
+            lyrics = emptyList()
+            lyricOrigin = LyricOrigin.None
+            return@LaunchedEffect
+        }
+        val resolved = lyricsCache[entry.id] ?: try {
+            withContext(Dispatchers.IO) {
+                LrcLyrics.discover(context, entry, lyricsTree)
+            }.also { lyricsCache[entry.id] = it }
+        } catch (error: IOException) {
+            controllerError = "Could not read local lyrics: ${error.message ?: "file unavailable"}"
+            ResolvedLyrics(emptyList(), LyricOrigin.None)
+        } catch (error: SecurityException) {
+            controllerError = "PulsePlay could not access local lyrics."
+            ResolvedLyrics(emptyList(), LyricOrigin.None)
+        } catch (error: IllegalArgumentException) {
+            controllerError = "The selected lyrics folder could not be read: ${error.message ?: "invalid folder"}"
+            ResolvedLyrics(emptyList(), LyricOrigin.None)
+        }
+        lyrics = resolved.lines
+        lyricOrigin = resolved.origin
     }
     LaunchedEffect(openPlaylistId) {
         val playlistId = openPlaylistId
@@ -341,6 +467,27 @@ fun PulsePlayApp() {
         }
     }
 
+    fun queueNext(entry: MediaEntry) {
+        val player = controller
+        if (player == null) {
+            controllerError = "Playback is still connecting. Try again in a moment."
+            return
+        }
+        if (player.mediaItemCount == 0) {
+            playQueue(listOf(entry), 0)
+            return
+        }
+        val item = MediaItem.Builder()
+            .setMediaId(entry.id.toString())
+            .setUri(entry.uri)
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(entry.title).setArtist(entry.artist).build())
+            .build()
+        val insertAt = (player.currentMediaItemIndex + 1).coerceIn(0, activeQueue.size)
+        player.addMediaItem(insertAt, item)
+        activeQueue = activeQueue.toMutableList().apply { add(insertAt, entry) }
+        controllerError = null
+    }
+
     fun createPlaylist(name: String, entries: List<MediaEntry> = emptyList()) {
         scope.launch {
             try {
@@ -378,18 +525,32 @@ fun PulsePlayApp() {
         if (currentVideo != null) currentVideo = null else fullPlayer = false
     }
 
-    CompositionLocalProvider(
-        LocalArabic provides arabicLanguage,
-        LocalLayoutDirection provides if (arabicLanguage) LayoutDirection.Rtl else LayoutDirection.Ltr,
+    MaterialTheme(
+        colorScheme = MaterialTheme.colorScheme.copy(
+            primary = palette.accent,
+            onPrimary = palette.onAccent(),
+            secondary = palette.secondary,
+            onSecondary = Color.White,
+            tertiary = palette.accentGlow,
+            background = palette.background,
+            onBackground = palette.textPrimary,
+            surface = palette.surface,
+            onSurface = palette.textPrimary,
+            onSurfaceVariant = palette.textMuted,
+        ),
     ) {
+        CompositionLocalProvider(
+            LocalArabic provides arabicLanguage,
+            LocalLayoutDirection provides if (arabicLanguage) LayoutDirection.Rtl else LayoutDirection.Ltr,
+        ) {
     Box(
         Modifier.fillMaxSize()
-            .background(pulsePalette(theme, coverAccent).background)
+            .background(palette.background)
             .windowInsetsPadding(WindowInsets.statusBars),
     ) {
         if (currentVideo != null) {
             currentVideo?.let { video ->
-                VideoPlayerScreen(entry = video, onClose = { currentVideo = null })
+                VideoPlayerScreen(entry = video, onClose = { currentVideo = null }, palette = palette)
             }
         } else Column(Modifier.fillMaxSize()) {
             AnimatedContent(targetState = fullPlayer, label = "library and player") { playerOpen ->
@@ -447,6 +608,9 @@ fun PulsePlayApp() {
                         onLoadLyrics = {
                             lyricsPicker.launch(arrayOf("text/plain", "application/octet-stream"))
                         },
+                        lyricOrigin = lyricOrigin,
+                        lyricsFolderConfigured = !lyricsTree.isNullOrBlank(),
+                        onSetLyricsFolder = { lyricsFolderPicker.launch(null) },
                     )
                 } else {
                     Column(Modifier.fillMaxSize()) {
@@ -459,12 +623,15 @@ fun PulsePlayApp() {
                             },
                             onQueryChange = { searchQuery = it },
                             onSettings = { showSettings = true },
+                            accent = palette.accent,
+                            secondaryAccent = palette.secondary,
                         )
-                        LibraryTabs(selected = selectedTab, onSelect = { selectedTab = it })
+                        LibraryTabs(selected = selectedTab, onSelect = { selectedTab = it }, palette = palette)
                         if (selectedTab == LibraryTab.Playlists) {
                             PlaylistScreen(
                                 modifier = Modifier.weight(1f),
                                 playlists = playlists,
+                                previews = playlistPreviews,
                                 selectedPlaylist = playlists.firstOrNull { it.id == openPlaylistId },
                                 tracks = playlistTracks,
                                 errorMessage = playlistError,
@@ -507,6 +674,26 @@ fun PulsePlayApp() {
                                         }
                                     }
                                 },
+                                onPlayNext = ::queueNext,
+                                onAddTrack = { entry ->
+                                    pendingPlaylistEntries = listOf(entry)
+                                    showPlaylistPicker = true
+                                },
+                                onRemoveTrack = { track ->
+                                    val playlistId = openPlaylistId
+                                    if (playlistId != null) {
+                                        scope.launch {
+                                            try {
+                                                withContext(Dispatchers.IO) {
+                                                    playlistRepository.removeTrack(playlistId, track.mediaId)
+                                                }
+                                            } catch (error: RuntimeException) {
+                                                playlistError = "Could not remove the track: ${error.message ?: "storage error"}"
+                                            }
+                                        }
+                                    }
+                                },
+                                palette = palette,
                             )
                         } else {
                             LibraryScreen(
@@ -526,6 +713,7 @@ fun PulsePlayApp() {
                                     )
                                 },
                                 onPlay = ::playQueue,
+                                onPlayNext = ::queueNext,
                                 onVideo = {
                                     controller?.pause()
                                     currentVideo = it
@@ -539,6 +727,7 @@ fun PulsePlayApp() {
                                         showPlaylistPicker = true
                                     }
                                 },
+                                palette = palette,
                             )
                         }
                         MiniPlayer(
@@ -566,7 +755,11 @@ fun PulsePlayApp() {
             onDismissRequest = { showSettings = false },
             containerColor = Color(0xFF17201A),
         ) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp)) {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 760.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 10.dp),
+            ) {
                 Text(tx("Settings"), color = TextPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(15.dp))
                 Text(tx("Theme gallery"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
@@ -580,26 +773,113 @@ fun PulsePlayApp() {
                     items(PulseTheme.entries) { option ->
                         val palette = pulsePalette(option, if (option == PulseTheme.CoverGlow) coverAccent else null)
                         val selected = option == theme
-                        Column(
-                            Modifier
-                                .height(72.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(pulsePalette(option, coverAccent).background)
-                                .clickable {
+                        ThemePreviewCard(
+                            title = tx(option.title),
+                            palette = palette,
+                            selected = selected,
+                            onClick = {
                                     themeName = option.name
                                     preferences.edit().putString("theme", option.name).apply()
-                                }
-                                .padding(10.dp),
-                        ) {
-                            Text(tx(option.title), color = if (palette.isLight) Color(0xFF202428) else TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.weight(1f))
-                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Box(Modifier.size(18.dp).clip(CircleShape).background(palette.primary))
-                                Box(Modifier.size(18.dp).clip(CircleShape).background(palette.secondary))
-                            }
-                            if (selected) Text("✓", color = palette.primary, fontSize = 12.sp)
-                        }
+                            },
+                        )
                     }
+                }
+                Spacer(Modifier.height(18.dp))
+                Text(tx("Library filters"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "${tx("Minimum audio duration")}: ${if (minAudioSeconds == 0) tx("Off") else ltrIsolate("${minAudioSeconds}s")}",
+                    color = TextMuted,
+                    fontSize = 13.sp,
+                )
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(0, 15, 30, 60, 90, 120).forEach { seconds ->
+                        val label = if (seconds == 0) tx("Off") else "${seconds}s"
+                        Text(
+                            label,
+                            color = if (minAudioSeconds == seconds) palette.onAccent() else TextPrimary,
+                            modifier = Modifier.clip(CircleShape)
+                                .background(if (minAudioSeconds == seconds) palette.accent else Elevated)
+                                .clickable {
+                                    minAudioSeconds = seconds
+                                    preferences.edit().putInt("min_audio_seconds", seconds).apply()
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
+                Slider(
+                    value = minAudioSeconds.toFloat(),
+                    onValueChange = { value ->
+                        val seconds = value.roundToInt()
+                        minAudioSeconds = seconds
+                        preferences.edit().putInt("min_audio_seconds", seconds).apply()
+                    },
+                    valueRange = 0f..120f,
+                    steps = 23,
+                    colors = SliderDefaults.colors(
+                        thumbColor = palette.accent,
+                        activeTrackColor = palette.accent,
+                    ),
+                )
+                SettingsToggleRow(
+                    label = tx("Exclude WhatsApp & system clutter"),
+                    checked = excludeWhatsApp,
+                    accent = palette.accent,
+                    onCheckedChange = {
+                        excludeWhatsApp = it
+                        preferences.edit().putBoolean("exclude_whatsapp", it).apply()
+                    },
+                )
+                Text(tx("Hide voice notes, ringtones, alarms, and notification sounds."), color = TextMuted, fontSize = 12.sp)
+                SettingsToggleRow(
+                    label = tx("Exclude Telegram audio"),
+                    checked = excludeTelegram,
+                    accent = palette.accent,
+                    onCheckedChange = {
+                        excludeTelegram = it
+                        preferences.edit().putBoolean("exclude_telegram", it).apply()
+                    },
+                )
+                SettingsToggleRow(
+                    label = tx("Hide WhatsApp Videos"),
+                    checked = hideWhatsAppVideos,
+                    accent = palette.accent,
+                    onCheckedChange = {
+                        hideWhatsAppVideos = it
+                        preferences.edit().putBoolean("hide_whatsapp_videos", it).apply()
+                    },
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(tx("Folder manager"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                val folderCounts = remember(allSongs) { allSongs.groupingBy(MediaEntry::libraryFolder).eachCount().toSortedMap() }
+                folderCounts.forEach { (folder, count) ->
+                    SettingsToggleRow(
+                        label = "${if (folder == "Unknown folder") tx(folder) else folder} · $count",
+                        checked = folder !in hiddenFolders,
+                        accent = palette.accent,
+                        onCheckedChange = { visible ->
+                            hiddenFolders = if (visible) hiddenFolders - folder else hiddenFolders + folder
+                            preferences.edit().putStringSet("hidden_folders", hiddenFolders).apply()
+                        },
+                    )
+                }
+                TextButton(
+                    onClick = { scanGeneration++ },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(tx("Rescan Library"), color = palette.accent) }
+                TextButton(
+                    onClick = { lyricsFolderPicker.launch(null) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        tx(if (lyricsTree.isNullOrBlank()) "Set Lyrics Folder" else "Lyrics folder ready"),
+                        color = palette.accent,
+                    )
                 }
                 Row(
                     Modifier.fillMaxWidth().height(56.dp),
@@ -607,10 +887,17 @@ fun PulsePlayApp() {
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(tx("Blurred artwork backdrop"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                    Switch(checked = blurredBackdrop, onCheckedChange = {
-                        blurredBackdrop = it
-                        preferences.edit().putBoolean("blurred_backdrop", it).apply()
-                    })
+                    Switch(
+                        checked = blurredBackdrop,
+                        onCheckedChange = {
+                            blurredBackdrop = it
+                            preferences.edit().putBoolean("blurred_backdrop", it).apply()
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = palette.onAccent(),
+                            checkedTrackColor = palette.accent,
+                        ),
+                    )
                 }
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 14.dp),
@@ -621,7 +908,7 @@ fun PulsePlayApp() {
                             tx(label),
                             color = if (arabic == arabicLanguage) Ink else TextPrimary,
                             modifier = Modifier.clip(CircleShape)
-                                .background(if (arabic == arabicLanguage) Mint else Elevated)
+                                .background(if (arabic == arabicLanguage) palette.accent else Elevated)
                                 .clickable {
                                     arabicLanguage = arabic
                                     preferences.edit().putBoolean("arabic", arabic).apply()
@@ -684,6 +971,7 @@ fun PulsePlayApp() {
     }
     }
 }
+}
 
 @Composable
 private fun MiniPlayer(
@@ -699,6 +987,7 @@ private fun MiniPlayer(
     onSwipeTrack: (Boolean) -> Unit,
 ) {
     val palette = pulsePalette(theme, coverAccent)
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -734,13 +1023,14 @@ private fun MiniPlayer(
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(
-                        entry?.title ?: tx("Nothing playing yet"),
+                        entry?.displayTitle(tx("Untitled media")) ?: tx("Nothing playing yet"),
                         color = TextPrimary,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(textDirection = TextDirection.ContentOrLtr),
                     )
-                    Text(entry?.artist ?: tx("Choose a local track"), color = TextMuted, fontSize = 12.sp)
+                    Text(entry?.displayArtist(tx("Unknown artist")) ?: tx("Choose a local track"), color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(textDirection = TextDirection.ContentOrLtr))
                 }
                 IconButton(onClick = onPlayPause) {
                     Icon(if (playing) androidx.compose.material.icons.Icons.Rounded.Pause else androidx.compose.material.icons.Icons.Rounded.PlayArrow,
@@ -749,7 +1039,33 @@ private fun MiniPlayer(
                 IconButton(onClick = onNext) {
                     Icon(Icons.Rounded.SkipNext, contentDescription = tx("Next track"), tint = TextPrimary)
                 }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    label: String,
+    checked: Boolean,
+    accent: Color,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(label, color = TextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = if ((accent.red * 0.299f + accent.green * 0.587f + accent.blue * 0.114f) > 0.64f) Ink else Color.White,
+                checkedTrackColor = accent,
+            ),
+            modifier = Modifier.graphicsLayer { scaleX = 0.82f; scaleY = 0.82f },
+        )
     }
 }

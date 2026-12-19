@@ -1,8 +1,6 @@
 package com.pulseplay.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -11,10 +9,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -62,7 +61,7 @@ fun MusicVisualizer(
             while (isActive) {
                 androidx.compose.runtime.withFrameNanos { frame ->
                     if (lastFrame != 0L) {
-                        phase += ((frame - lastFrame) / 1_000_000_000f) * 2.2f
+                        phase += ((frame - lastFrame) / 1_000_000_000f) * 2.4f
                     }
                     lastFrame = frame
                 }
@@ -70,37 +69,53 @@ fun MusicVisualizer(
         }
     }
 
-    Canvas(
-        modifier = modifier,
-    ) {
+    Canvas(modifier = modifier) {
         val center = Offset(size.width / 2f, size.height / 2f)
-        val animated = if (playing && foreground > 0f) 1f else 0.12f
+        val alive = if (playing && foreground > 0f) 1f else 0.16f
+        val beat = absSin(phase * 3.05f)
+        val pulse = absSin(phase * 0.53f)
+        val energy = alive * (0.62f + 0.38f * beat * beat) * (0.82f + 0.18f * pulse)
         when (style) {
             VisualizerStyle.GlowRing -> {
-                val radius = size.minDimension * (0.46f + 0.025f * animated * sin(phase))
+                val radius = size.minDimension * (0.43f + 0.015f * energy * sin(phase))
                 drawCircle(
-                    color = accent.copy(alpha = 0.3f),
-                    radius = radius,
+                    color = accent.copy(alpha = 0.16f * energy.coerceAtLeast(0.2f)),
+                    radius = radius + 5.dp.toPx(),
                     center = center,
-                    style = Stroke(width = 11.dp.toPx()),
+                    style = Stroke(width = 14.dp.toPx(), cap = StrokeCap.Round),
                 )
                 drawCircle(
-                    color = accent.copy(alpha = 0.85f),
+                    color = accent.copy(alpha = 0.28f),
                     radius = radius,
                     center = center,
-                    style = Stroke(width = 2.dp.toPx()),
+                    style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round),
+                )
+                drawCircle(
+                    color = accent.copy(alpha = 0.96f),
+                    radius = radius,
+                    center = center,
+                    style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round),
                 )
             }
             VisualizerStyle.Radial -> {
-                repeat(36) { index ->
-                    val angle = (2 * PI * index / 36).toFloat()
-                    val level = (0.35f + 0.65f * absSin(phase * 2 + index * 0.47f)) * animated
+                repeat(40) { index ->
+                    val angle = (2 * PI * index / 40).toFloat()
+                    val level = (0.28f + 0.72f * absSin(phase * 2.2f + index * 0.51f)) * energy
                     val inner = size.minDimension * 0.43f
-                    val outer = inner + size.minDimension * 0.13f * level
+                    val outer = inner + size.minDimension * 0.14f * level
+                    val start = Offset(center.x + cos(angle) * inner, center.y + sin(angle) * inner)
+                    val end = Offset(center.x + cos(angle) * outer, center.y + sin(angle) * outer)
                     drawLine(
-                        accent.copy(alpha = 0.84f),
-                        Offset(center.x + cos(angle) * inner, center.y + sin(angle) * inner),
-                        Offset(center.x + cos(angle) * outer, center.y + sin(angle) * outer),
+                        accent.copy(alpha = 0.22f),
+                        start,
+                        end,
+                        strokeWidth = 7.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        accent.copy(alpha = 0.94f),
+                        start,
+                        end,
                         strokeWidth = 2.dp.toPx(),
                         cap = StrokeCap.Round,
                     )
@@ -112,13 +127,23 @@ fun MusicVisualizer(
                 val barWidth = (size.width - gap * (bars - 1)) / bars
                 repeat(bars) { index ->
                     val mirroredIndex = kotlin.math.abs(index - (bars - 1) / 2f) / ((bars - 1) / 2f)
-                    val level = (0.12f + 0.78f * absSin(phase * 2.1f + kotlin.math.abs(index - bars / 2) * 0.32f) *
-                        (1f - mirroredIndex * 0.35f)) * animated
-                    val barHeight = size.height * level
+                    val level = (0.14f + 0.86f * absSin(phase * 2.3f + kotlin.math.abs(index - bars / 2) * 0.34f) *
+                        (1f - mirroredIndex * 0.32f)) * energy
+                    val barHeight = size.height * level.coerceIn(0.08f, 1f)
+                    val x = index * (barWidth + gap) + barWidth / 2f
+                    val top = (size.height - barHeight) / 2f
+                    val bottom = (size.height + barHeight) / 2f
                     drawLine(
-                        accent.copy(alpha = 0.88f),
-                        Offset(index * (barWidth + gap) + barWidth / 2f, (size.height + barHeight) / 2f),
-                        Offset(index * (barWidth + gap) + barWidth / 2f, (size.height - barHeight) / 2f),
+                        accent.copy(alpha = 0.2f),
+                        Offset(x, bottom),
+                        Offset(x, top),
+                        strokeWidth = barWidth + 5.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        accent.copy(alpha = 0.95f),
+                        Offset(x, bottom),
+                        Offset(x, top),
                         strokeWidth = barWidth,
                         cap = StrokeCap.Round,
                     )
@@ -126,13 +151,22 @@ fun MusicVisualizer(
             }
             VisualizerStyle.Wave -> {
                 val points = 80
-                val path = androidx.compose.ui.graphics.Path()
+                val path = Path()
                 repeat(points + 1) { index ->
                     val x = size.width * index / points
-                    val y = center.y + sin(index * 0.15f + phase * 2.2f) * size.height * 0.32f * animated
+                    val y = center.y + sin(index * 0.16f + phase * 2.3f) * size.height * 0.34f * energy
                     if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
                 }
-                drawPath(path, accent.copy(alpha = 0.9f), style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+                drawPath(
+                    path,
+                    accent.copy(alpha = 0.22f),
+                    style = Stroke(width = 12.dp.toPx(), cap = StrokeCap.Round),
+                )
+                drawPath(
+                    path,
+                    accent.copy(alpha = 0.96f),
+                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round),
+                )
             }
         }
     }

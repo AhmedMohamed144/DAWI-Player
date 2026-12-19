@@ -20,37 +20,43 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pulseplay.library.MediaEntry
 import com.pulseplay.ui.theme.Elevated
-import com.pulseplay.ui.theme.Mint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 data class CoverPalette(val bitmap: Bitmap?, val accent: Color)
 
+private val FallbackAccent = Color(0xFFE15A45)
+
 @Composable
 fun Artwork(
     entry: MediaEntry?,
     modifier: Modifier = Modifier,
+    accent: Color = FallbackAccent,
+    cornerRadius: Dp = 18.dp,
     onAccent: (Color) -> Unit = {},
 ) {
     val context = LocalContext.current
     val cover by produceState(
-        initialValue = CoverPalette(null, Color(0xFF31523D)),
+        initialValue = CoverPalette(null, accent),
         key1 = entry?.uri,
     ) {
-        value = withContext(Dispatchers.IO) { loadCover(context, entry) }
+        value = withContext(Dispatchers.IO) { loadCover(context, entry, accent) }
     }
     LaunchedEffect(cover.accent) { onAccent(cover.accent) }
     val bitmap = cover.bitmap
+    val shape = if (cornerRadius <= 0.dp) RectangleShape else RoundedCornerShape(cornerRadius)
 
     Box(
-        modifier = modifier.clip(RoundedCornerShape(30.dp))
-            .background(Brush.linearGradient(listOf(cover.accent, Elevated))),
+        modifier = modifier.clip(shape)
+            .background(Brush.linearGradient(listOf(cover.accent, cover.accent.copy(alpha = 0.35f), Elevated))),
         contentAlignment = Alignment.Center,
     ) {
         if (bitmap != null) {
@@ -61,13 +67,18 @@ fun Artwork(
                 contentScale = ContentScale.Crop,
             )
         } else {
-            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Mint, modifier = Modifier.fillMaxSize(0.28f))
+            Icon(
+                Icons.Rounded.MusicNote,
+                contentDescription = null,
+                tint = cover.accent,
+                modifier = Modifier.fillMaxSize(0.42f),
+            )
         }
     }
 }
 
-private fun loadCover(context: android.content.Context, entry: MediaEntry?): CoverPalette {
-    if (entry == null) return CoverPalette(null, Color(0xFF31523D))
+private fun loadCover(context: android.content.Context, entry: MediaEntry?, fallback: Color): CoverPalette {
+    if (entry == null) return CoverPalette(null, fallback)
     val retriever = MediaMetadataRetriever()
     return try {
         retriever.setDataSource(context, entry.uri)
@@ -80,11 +91,11 @@ private fun loadCover(context: android.content.Context, entry: MediaEntry?): Cov
         } else {
             null
         }
-        CoverPalette(bitmap, bitmap?.sampleAccent() ?: Color(0xFF31523D))
+        CoverPalette(bitmap, bitmap?.sampleAccent() ?: fallback)
     } catch (error: IllegalArgumentException) {
-        CoverPalette(null, Color(0xFF31523D))
+        CoverPalette(null, fallback)
     } catch (error: SecurityException) {
-        CoverPalette(null, Color(0xFF31523D))
+        CoverPalette(null, fallback)
     } finally {
         retriever.release()
     }
@@ -121,7 +132,7 @@ private fun Bitmap.sampleAccent(): Color {
             red = android.graphics.Color.red(pixel) / 255f,
             green = android.graphics.Color.green(pixel) / 255f,
             blue = android.graphics.Color.blue(pixel) / 255f,
-        )
+        ).let { sampled -> if (sampled.red + sampled.green + sampled.blue < 0.25f) FallbackAccent else sampled }
     }
     val red = (redTotal / count).toInt()
     val green = (greenTotal / count).toInt()

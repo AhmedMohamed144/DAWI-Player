@@ -2,12 +2,15 @@ package com.pulseplay.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import kotlin.math.abs
 
 val LocalArabic = staticCompositionLocalOf { false }
 
 private val arabicCopy = mapOf(
     "Songs" to "الأغاني",
     "Albums" to "الألبومات",
+    "Artists" to "الفنانون",
+    "Folders" to "المجلدات",
     "Playlists" to "قوائم التشغيل",
     "Videos" to "الفيديوهات",
     "Search your library" to "ابحث في مكتبتك",
@@ -43,6 +46,9 @@ private val arabicCopy = mapOf(
     "Saved offline · tap to open" to "محفوظة دون اتصال · اضغط للفتح",
     "Back to playlists" to "العودة إلى قوائم التشغيل",
     "Delete playlist" to "حذف قائمة التشغيل",
+    "Delete this playlist?" to "حذف قائمة التشغيل؟",
+    "This removes the playlist from this device. Audio files stay where they are." to "تُحذف القائمة من هذا الجهاز. تبقى الملفات الصوتية في مكانها.",
+    "Delete" to "حذف",
     "Untitled media" to "وسائط بلا عنوان",
     "On this device" to "على هذا الجهاز",
     "No synced lyrics yet" to "لا توجد كلمات متزامنة بعد",
@@ -125,8 +131,113 @@ private val arabicCopy = mapOf(
     "Stretch" to "امتداد",
     "Rotate" to "تدوير",
     "Player | Lyrics" to "المشغّل | الكلمات",
+    "Unknown artist" to "فنان غير معروف",
+    "Unknown album" to "ألبوم غير معروف",
+    "Unknown folder" to "مجلد غير معروف",
+    "Studio" to "استوديو",
+    "Sleep" to "نوم",
+    "Play next" to "تشغيل التالي",
+    "Remove" to "إزالة",
+    "Track info" to "معلومات المقطوعة",
+    "More" to "المزيد",
+    "Reorder" to "إعادة الترتيب",
+    "Minimum audio duration" to "الحد الأدنى لمدة الصوت",
+    "Off" to "إيقاف",
+    "Exclude WhatsApp & system clutter" to "إخفاء واتساب وفوضى النظام",
+    "Hide voice notes, ringtones, alarms, and notification sounds." to "يخفي الرسائل الصوتية ونغمات الرنين والمنبهات والإشعارات.",
+    "Exclude Telegram audio" to "إخفاء صوت تيليجرام",
+    "Hide Telegram voice messages and audio files." to "يخفي رسائل تيليجرام الصوتية وملفاتها.",
+    "Hide WhatsApp Videos" to "إخفاء فيديوهات واتساب",
+    "Folder manager" to "إدارة المجلدات",
+    "Rescan Library" to "إعادة فحص المكتبة",
+    "Library filters" to "فلاتر المكتبة",
+    "Set Lyrics Folder" to "تعيين مجلد الكلمات",
+    "Lyrics folder ready" to "مجلد الكلمات جاهز",
+    "Synced LRC" to "LRC متزامن",
+    "Embedded" to "مضمّنة",
+    "Manual" to "يدوي",
+    "No lyrics folder" to "لا يوجد مجلد كلمات",
+    "Artist" to "الفنان",
+    "Album" to "الألبوم",
+    "Folder" to "المجلد",
+    "Duration" to "المدة",
+    "Back to artists" to "العودة إلى الفنانين",
+    "Back to folders" to "العودة إلى المجلدات",
+    "tracks" to "مقطوعات",
+    "Close" to "إغلاق",
+    "Delete playlist" to "حذف قائمة التشغيل",
+    "Delete this playlist?" to "حذف قائمة التشغيل؟",
+    "This removes the playlist from this device. Audio files stay where they are." to "تُحذف القائمة من هذا الجهاز. تبقى الملفات الصوتية في مكانها.",
 )
 
 @Composable
 fun tx(value: String): String =
     if (LocalArabic.current) arabicCopy[value] ?: value else value
+
+fun ltrIsolate(value: String): String = "\u2066$value\u2069"
+
+fun arabicSongCount(count: Int): String {
+    val n = abs(count)
+    return when {
+        n == 1 -> "1 أغنية"
+        n == 2 -> "2 أغنيتان"
+        n in 3..10 -> "$n مقطوعات"
+        else -> "$n أغنية"
+    }
+}
+
+fun englishSongCount(count: Int): String =
+    if (count == 1) "1 song" else "$count songs"
+
+@Composable
+fun songCountLabel(count: Int): String =
+    if (LocalArabic.current) arabicSongCount(count) else englishSongCount(count)
+
+@Composable
+fun collectionCountLabel(kind: String, count: Int): String {
+    if (!LocalArabic.current) {
+        val noun = when (kind) {
+            "Albums" -> if (count == 1) "album" else "albums"
+            "Artists" -> if (count == 1) "artist" else "artists"
+            "Folders" -> if (count == 1) "folder" else "folders"
+            "Videos" -> if (count == 1) "video" else "videos"
+            "Playlists" -> if (count == 1) "playlist" else "playlists"
+            else -> if (count == 1) "song" else "songs"
+        }
+        return "$count $noun"
+    }
+    val n = abs(count)
+    return when (kind) {
+        "Albums" -> when {
+            n == 1 -> "1 ألبوم"
+            n == 2 -> "2 ألبومان"
+            n in 3..10 -> "$n ألبومات"
+            else -> "$n ألبوم"
+        }
+        "Artists" -> when {
+            n == 1 -> "1 فنان"
+            n == 2 -> "2 فنانان"
+            n in 3..10 -> "$n فنانين"
+            else -> "$n فنان"
+        }
+        "Folders" -> when {
+            n == 1 -> "1 مجلد"
+            n == 2 -> "2 مجلدان"
+            n in 3..10 -> "$n مجلدات"
+            else -> "$n مجلد"
+        }
+        "Videos" -> when {
+            n == 1 -> "1 فيديو"
+            n == 2 -> "2 فيديوهان"
+            n in 3..10 -> "$n فيديوهات"
+            else -> "$n فيديو"
+        }
+        "Playlists" -> when {
+            n == 1 -> "1 قائمة"
+            n == 2 -> "2 قائمتان"
+            n in 3..10 -> "$n قوائم"
+            else -> "$n قائمة"
+        }
+        else -> arabicSongCount(count)
+    }
+}

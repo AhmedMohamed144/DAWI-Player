@@ -23,17 +23,24 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,13 +53,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pulseplay.library.MediaEntry
+import com.pulseplay.ui.theme.PulsePalette
+import com.pulseplay.ui.theme.PulseTheme
+import com.pulseplay.ui.theme.pulsePalette
 import com.pulseplay.ui.theme.Elevated
 import com.pulseplay.ui.theme.Ink
-import com.pulseplay.ui.theme.Mint
 import com.pulseplay.ui.theme.Surface
 import com.pulseplay.ui.theme.TextMuted
 import com.pulseplay.ui.theme.TextPrimary
@@ -60,6 +71,8 @@ import com.pulseplay.ui.theme.TextPrimary
 enum class LibraryTab(val label: String) {
     Songs("Songs"),
     Albums("Albums"),
+    Artists("Artists"),
+    Folders("Folders"),
     Playlists("Playlists"),
     Videos("Videos"),
 }
@@ -71,6 +84,8 @@ fun LibraryHeader(
     onSearchToggle: () -> Unit,
     onQueryChange: (String) -> Unit,
     onSettings: () -> Unit,
+    accent: Color = Color(0xFFE15A45),
+    secondaryAccent: Color = Color(0xFFFFB15A),
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().height(68.dp).padding(horizontal = 22.dp),
@@ -93,7 +108,7 @@ fun LibraryHeader(
             )
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                BrandMark()
+                BrandMark(accent, secondaryAccent)
                 Spacer(Modifier.size(11.dp))
                 Column {
                     Text(
@@ -126,7 +141,11 @@ fun LibraryHeader(
 }
 
 @Composable
-fun LibraryTabs(selected: LibraryTab, onSelect: (LibraryTab) -> Unit) {
+fun LibraryTabs(
+    selected: LibraryTab,
+    onSelect: (LibraryTab) -> Unit,
+    palette: PulsePalette = pulsePalette(PulseTheme.CoverGlow),
+) {
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(9.dp),
@@ -136,13 +155,13 @@ fun LibraryTabs(selected: LibraryTab, onSelect: (LibraryTab) -> Unit) {
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(if (active) Mint else Surface)
+                    .background(if (active) palette.accent else Surface)
                     .combinedClickable(onClick = { onSelect(tab) })
                     .padding(horizontal = 17.dp, vertical = 10.dp),
             ) {
                 Text(
                     tx(tab.label),
-                    color = if (active) Ink else TextMuted,
+                    color = if (active) palette.onAccent() else TextMuted,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     fontSize = 14.sp,
                 )
@@ -163,24 +182,49 @@ fun LibraryScreen(
     targetPlaylistId: Long?,
     onRequestPermission: () -> Unit,
     onPlay: (List<MediaEntry>, Int) -> Unit,
+    onPlayNext: (MediaEntry) -> Unit,
     onVideo: (MediaEntry) -> Unit,
     onAddToPlaylist: (List<MediaEntry>) -> Unit,
+    palette: PulsePalette = pulsePalette(PulseTheme.CoverGlow),
 ) {
     val visibleItems = remember(tab, songs, videos, query) {
         val source = if (tab == LibraryTab.Videos) videos else songs
         val filtered = if (query.isBlank()) source else source.filter {
             it.title.contains(query, ignoreCase = true) ||
                 it.artist.contains(query, ignoreCase = true) ||
-                it.album.contains(query, ignoreCase = true)
+                it.album.contains(query, ignoreCase = true) ||
+                it.libraryFolder().contains(query, ignoreCase = true)
         }
-        if (tab == LibraryTab.Albums) filtered.distinctBy(MediaEntry::album) else filtered
+        when (tab) {
+            LibraryTab.Albums -> filtered.distinctBy(MediaEntry::album)
+            LibraryTab.Artists -> filtered.distinctBy(MediaEntry::artist)
+            LibraryTab.Folders -> filtered.distinctBy(MediaEntry::libraryFolder)
+            else -> filtered
+        }
     }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val selection = selectedIds.isNotEmpty()
     val lazyListState = rememberLazyListState()
+    var infoEntry by remember { mutableStateOf<MediaEntry?>(null) }
+
+    infoEntry?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { infoEntry = null },
+            title = { Text(entry.displayTitle(tx("Untitled media"))) },
+            text = {
+                Text(
+                    "${entry.displayArtist(tx("Unknown artist"))}\n" +
+                        "${entry.displayAlbum(tx("Unknown album"))}\n" +
+                        ltrIsolate(entry.durationLabel),
+                    style = TextStyle(textDirection = TextDirection.ContentOrLtr),
+                )
+            },
+            confirmButton = { TextButton(onClick = { infoEntry = null }) { Text(tx("Close")) } },
+        )
+    }
 
     when {
-        tab == LibraryTab.Playlists -> PlaylistLanding(modifier)
+        tab == LibraryTab.Playlists -> PlaylistLanding(modifier, palette)
         !hasPermission -> EmptyLibrary(
             title = tx("Your sound, right here"),
             message = tx("PulsePlay only reads media stored on this device."),
@@ -189,6 +233,7 @@ fun LibraryScreen(
             onAction = onRequestPermission,
             icon = Icons.Rounded.LibraryMusic,
             modifier = modifier,
+            accent = palette.accent,
         )
         visibleItems.isEmpty() -> EmptyLibrary(
             title = if (query.isBlank()) tx("Your library is taking shape") else tx("No local matches"),
@@ -202,6 +247,7 @@ fun LibraryScreen(
             onAction = null,
             icon = if (tab == LibraryTab.Videos) Icons.Rounded.VideoLibrary else Icons.Rounded.LibraryMusic,
             modifier = modifier,
+            accent = palette.accent,
         )
         else -> Column(modifier.fillMaxSize()) {
             Row(
@@ -220,11 +266,11 @@ fun LibraryScreen(
                             selectedIds = emptySet()
                         },
                     ) {
-                        Text(tx(if (targetPlaylistId == null) "Add to playlist" else "Add tracks"), color = Mint)
+                        Text(tx(if (targetPlaylistId == null) "Add to playlist" else "Add tracks"), color = palette.accent)
                     }
                     Spacer(Modifier.weight(1f))
                     androidx.compose.material3.TextButton(onClick = { selectedIds = emptySet() }) {
-                        Text(tx("Clear"), color = Mint)
+                        Text(tx("Clear"), color = palette.accent)
                     }
                     androidx.compose.material3.TextButton(
                         onClick = {
@@ -235,7 +281,7 @@ fun LibraryScreen(
                             selectedIds = emptySet()
                         },
                     ) {
-                        Text(tx("Play"), color = Mint)
+                        Text(tx("Play"), color = palette.accent)
                     }
                 }
             }
@@ -273,12 +319,42 @@ fun LibraryScreen(
                 itemsIndexed(visibleItems, key = { _, entry -> "${tab.name}:${entry.id}" }) { index, entry ->
                     MediaRow(
                         entry = entry,
+                        title = when (tab) {
+                            LibraryTab.Albums -> entry.displayAlbum(tx("Unknown album"))
+                            LibraryTab.Artists -> entry.displayArtist(tx("Unknown artist"))
+                            LibraryTab.Folders -> entry.libraryFolder().let { if (it == "Unknown folder") tx(it) else it }
+                            else -> entry.displayTitle(tx("Untitled media"))
+                        },
+                        subtitle = when (tab) {
+                            LibraryTab.Albums, LibraryTab.Artists, LibraryTab.Folders ->
+                                songCountLabel(songs.count { candidate ->
+                                    when (tab) {
+                                        LibraryTab.Albums -> candidate.album == entry.album
+                                        LibraryTab.Artists -> candidate.artist == entry.artist
+                                        else -> candidate.libraryFolder() == entry.libraryFolder()
+                                    }
+                                })
+                            else -> null
+                        },
+                        palette = palette,
                         selected = entry.id in selectedIds,
+                        onPlayNext = { onPlayNext(entry) },
+                        onAddToPlaylist = { onAddToPlaylist(listOf(entry)) },
+                        onInfo = { infoEntry = entry },
                         onClick = {
                             if (selection || targetPlaylistId != null) {
                                 selectedIds = selectedIds.toggle(entry.id)
                             } else if (tab == LibraryTab.Videos) {
                                 onVideo(entry)
+                            } else if (tab == LibraryTab.Artists || tab == LibraryTab.Albums || tab == LibraryTab.Folders) {
+                                val group = songs.filter { candidate ->
+                                    when (tab) {
+                                        LibraryTab.Artists -> candidate.artist == entry.artist
+                                        LibraryTab.Albums -> candidate.album == entry.album
+                                        else -> candidate.libraryFolder() == entry.libraryFolder()
+                                    }
+                                }
+                                onPlay(group, 0)
                             } else {
                                 onPlay(visibleItems, index)
                             }
@@ -303,6 +379,7 @@ private fun EmptyLibrary(
     onAction: (() -> Unit)?,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     modifier: Modifier = Modifier,
+    accent: Color,
 ) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
@@ -313,7 +390,7 @@ private fun EmptyLibrary(
                 Modifier.size(88.dp).clip(RoundedCornerShape(30.dp)).background(Surface),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = Mint, modifier = Modifier.size(38.dp))
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(38.dp))
             }
             Spacer(Modifier.height(23.dp))
             Text(title, color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold)
@@ -327,14 +404,17 @@ private fun EmptyLibrary(
             )
             if (button != null && onAction != null) {
                 Spacer(Modifier.height(18.dp))
-                Button(onClick = onAction) { Text(button) }
+                Button(
+                    onClick = onAction,
+                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                ) { Text(button, color = if ((accent.red * 0.299f + accent.green * 0.587f + accent.blue * 0.114f) > 0.64f) Ink else Color.White) }
             }
         }
     }
 }
 
 @Composable
-private fun PlaylistLanding(modifier: Modifier = Modifier) {
+private fun PlaylistLanding(modifier: Modifier = Modifier, palette: PulsePalette) {
     Column(modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Row(
             modifier = Modifier
@@ -347,7 +427,7 @@ private fun PlaylistLanding(modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Rounded.PlaylistAdd, contentDescription = null, tint = Mint)
+            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null, tint = palette.accent)
             Spacer(Modifier.size(10.dp))
             Text(tx("Create a playlist"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
         }
@@ -360,7 +440,13 @@ private fun PlaylistLanding(modifier: Modifier = Modifier) {
 @Composable
 private fun MediaRow(
     entry: MediaEntry,
+    title: String,
+    subtitle: String?,
+    palette: PulsePalette,
     selected: Boolean,
+    onPlayNext: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onInfo: () -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -374,60 +460,87 @@ private fun MediaRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (entry.isVideo) {
-            Artwork(entry, Modifier.size(width = 91.dp, height = 60.dp))
+            Artwork(entry, Modifier.size(width = 91.dp, height = 60.dp), accent = palette.accent)
         } else {
             Box(Modifier.size(58.dp)) {
-                Artwork(entry, Modifier.fillMaxSize())
+                Artwork(entry, Modifier.fillMaxSize(), accent = palette.accent)
                 if (selected) {
                     Box(
                         Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)).background(Ink.copy(alpha = 0.6f)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, tint = Mint)
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = palette.accent)
                     }
                 }
             }
         }
         Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
             Text(
-                entry.title.ifBlank { tx("Untitled media") },
+                title,
                 color = TextPrimary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                style = TextStyle(textDirection = TextDirection.ContentOrLtr),
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                listOf(entry.artist.ifBlank { if (entry.isVideo) tx("On this device") else "" }, entry.durationLabel)
-                    .filter(String::isNotBlank).joinToString(" · "),
+                subtitle ?: entry.displayArtist(if (entry.isVideo) tx("On this device") else tx("Unknown artist")),
                 color = TextMuted,
                 fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                style = TextStyle(textDirection = TextDirection.ContentOrLtr),
             )
+            if (subtitle == null) {
+                Text(
+                    ltrIsolate(entry.durationLabel),
+                    color = TextMuted,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    style = TextStyle(textDirection = TextDirection.Ltr),
+                )
+            }
         }
         if (selected) {
-            Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = Mint)
-        } else if (!entry.isVideo) {
-            Icon(Icons.Rounded.MusicNote, contentDescription = "Audio track", tint = TextMuted, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = palette.accent)
         } else {
-            Icon(Icons.Rounded.Album, contentDescription = "Video", tint = TextMuted, modifier = Modifier.size(18.dp))
+            var menuExpanded by remember(entry.id) { mutableStateOf(false) }
+            Box {
+                androidx.compose.material3.IconButton(onClick = { menuExpanded = true }) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = tx("More"), tint = TextMuted)
+                }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text(tx("Play next")) },
+                        onClick = { menuExpanded = false; onPlayNext() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(tx("Add to playlist")) },
+                        onClick = { menuExpanded = false; onAddToPlaylist() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(tx("Track info")) },
+                        onClick = { menuExpanded = false; onInfo() },
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun BrandMark() {
+private fun BrandMark(accent: Color, secondaryAccent: Color) {
     Box(
         modifier = Modifier.size(38.dp).clip(RoundedCornerShape(13.dp))
-            .background(Brush.linearGradient(listOf(Mint, Color(0xFF6BD9B3)))),
+            .background(Brush.linearGradient(listOf(accent, secondaryAccent))),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             Icons.Rounded.MusicNote,
             contentDescription = null,
-            tint = Ink,
+            tint = if ((accent.red * 0.299f + accent.green * 0.587f + accent.blue * 0.114f) > 0.64f) Ink else Color.White,
             modifier = Modifier.size(24.dp),
         )
     }

@@ -44,3 +44,16 @@
 - `.\gradlew.bat testDebugUnitTest --no-daemon`: **BUILD SUCCESSFUL**.
 - Merged manifest audit: neither `android.permission.INTERNET` nor `android.permission.SYSTEM_ALERT_WINDOW` is present.
 - APK: `app\build\outputs\apk\debug\app-debug.apk`, 20,897,082 bytes.
+
+## 2026-12-19 — Device polish and local discovery
+
+- Unified the selected theme/cover-derived accent across the player, library, visualizers, mini-player, Video Player, Sound Studio, and Material controls; upgraded theme previews and Cover Glow backdrop lighting.
+- Locked scrubbing, transport, Mini-player progress, Video Player progress, and EQ bands/readouts to LTR; sanitized unknown metadata and improved Arabic song counts and title direction.
+- Added persisted minimum-duration, WhatsApp/system, Telegram, WhatsApp-video, and folder filters, Artists/Folders library tabs, and library rescan controls.
+- Connected offline per-track lyric discovery (private manual LRC files, embedded metadata, sidecars, and optional SAF folder), with source, timing, font-size, and seek controls.
+- Polished playlist artwork, safe delete confirmation, track overflow actions, and video duration refresh on ready/end.
+- Kept KAPT and existing dependency set; `gradle.properties` retains `org.gradle.jvmargs=-Xmx2048m`.
+- `.\gradlew.bat assembleDebug --no-daemon`: **BUILD SUCCESSFUL**.
+- `.\gradlew.bat testDebugUnitTest --no-daemon`: **BUILD SUCCESSFUL**.
+- Merged debug manifest audit: neither `android.permission.INTERNET` nor `android.permission.SYSTEM_ALERT_WINDOW` is present.
+- APK: `app\build\outputs\apk\debug\app-debug.apk`, 20,966,619 bytes.

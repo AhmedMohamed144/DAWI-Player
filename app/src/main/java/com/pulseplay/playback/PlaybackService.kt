@@ -1,5 +1,6 @@
 package com.pulseplay.playback
 
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.common.AudioAttributes
 import androidx.media3.session.MediaSession
@@ -17,8 +18,20 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         val player = ExoPlayer.Builder(this).build().apply {
             setAudioAttributes(AudioAttributes.DEFAULT, true)
+            addListener(object : Player.Listener {
+                override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                    if (audioSessionId != 0) PlaybackAudioSession.sessionId.value = audioSessionId
+                }
+
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    val session = audioSessionId
+                    if (session != 0) PlaybackAudioSession.sessionId.value = session
+                }
+            })
         }
-        PlaybackAudioSession.sessionId.value = player.audioSessionId
+        if (player.audioSessionId != 0) {
+            PlaybackAudioSession.sessionId.value = player.audioSessionId
+        }
         mediaSession = MediaSession.Builder(this, player).build()
     }
 

@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -53,6 +53,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -63,14 +68,17 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.pulseplay.library.MediaEntry
-import com.pulseplay.ui.theme.Mint
+import com.pulseplay.ui.theme.PulsePalette
+import com.pulseplay.ui.theme.PulseTheme
 import com.pulseplay.ui.theme.TextPrimary
+import com.pulseplay.ui.theme.pulsePalette
 import kotlinx.coroutines.delay
 
 @Composable
 fun VideoPlayerScreen(
     entry: MediaEntry,
     onClose: () -> Unit,
+    palette: PulsePalette = pulsePalette(PulseTheme.CoverGlow),
 ) {
     val context = LocalContext.current
     val activity = context.findActivity()
@@ -117,6 +125,13 @@ fun VideoPlayerScreen(
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) {
+                    duration = player.duration.takeIf { it > 0L } ?: 0L
+                    position = player.currentPosition.coerceAtLeast(0L)
+                }
             }
         }
         player.addListener(listener)
@@ -236,7 +251,7 @@ fun VideoPlayerScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = onClose) {
-                            Icon(Icons.Rounded.ArrowBack, contentDescription = tx("Back"), tint = TextPrimary)
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tx("Back"), tint = TextPrimary)
                         }
                         Text(entry.title, color = TextPrimary, maxLines = 1)
                     }
@@ -265,20 +280,23 @@ fun VideoPlayerScreen(
                     }
                 }
                 Column {
-                    ThinSlider(
-                        value = (position.toFloat() / duration.coerceAtLeast(1L)).coerceIn(0f, 1f),
-                        onValueChange = { player.seekTo((it * duration).toLong()) },
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(formatVideoTime(position), color = TextPrimary, fontSize = 12.sp)
-                        Text(formatVideoTime(duration), color = TextPrimary, fontSize = 12.sp)
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        ThinSlider(
+                            value = (position.toFloat() / duration.coerceAtLeast(1L)).coerceIn(0f, 1f),
+                            onValueChange = { player.seekTo((it * duration).toLong()) },
+                            accent = palette.accent,
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(formatVideoTime(position), color = TextPrimary, fontSize = 12.sp, style = TextStyle(textDirection = TextDirection.Ltr))
+                            Text(formatVideoTime(duration), color = TextPrimary, fontSize = 12.sp, style = TextStyle(textDirection = TextDirection.Ltr))
+                        }
                     }
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
                         IconButton(onClick = { locked = !locked }) {
-                            Icon(Icons.Rounded.Lock, contentDescription = tx("Screen lock"), tint = if (locked) Mint else TextPrimary)
+                            Icon(Icons.Rounded.Lock, contentDescription = tx("Screen lock"), tint = if (locked) palette.accent else TextPrimary)
                         }
                         Text(
                             "${tx("Aspect ratio")}: ${tx(aspectMode)}",

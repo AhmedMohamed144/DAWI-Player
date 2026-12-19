@@ -20,14 +20,19 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -51,17 +56,21 @@ import androidx.compose.ui.unit.sp
 import com.pulseplay.data.PlaylistEntity
 import com.pulseplay.data.PlaylistTrackEntity
 import com.pulseplay.library.MediaEntry
+import com.pulseplay.library.isUnknownSentinel
 import com.pulseplay.ui.theme.Elevated
 import com.pulseplay.ui.theme.Ink
-import com.pulseplay.ui.theme.Mint
 import com.pulseplay.ui.theme.Surface
 import com.pulseplay.ui.theme.TextMuted
 import com.pulseplay.ui.theme.TextPrimary
+import com.pulseplay.ui.theme.PulsePalette
+import com.pulseplay.ui.theme.PulseTheme
+import com.pulseplay.ui.theme.pulsePalette
 
 @Composable
 fun PlaylistScreen(
     modifier: Modifier = Modifier,
     playlists: List<PlaylistEntity>,
+    previews: Map<Long, MediaEntry> = emptyMap(),
     selectedPlaylist: PlaylistEntity?,
     tracks: List<PlaylistTrackEntity>,
     errorMessage: String?,
@@ -72,9 +81,57 @@ fun PlaylistScreen(
     onAddSongs: (Long) -> Unit,
     onPlay: (List<MediaEntry>, Int) -> Unit,
     onMove: (List<PlaylistTrackEntity>) -> Unit,
+    onPlayNext: (MediaEntry) -> Unit,
+    onAddTrack: (MediaEntry) -> Unit,
+    onRemoveTrack: (PlaylistTrackEntity) -> Unit,
+    palette: PulsePalette = pulsePalette(PulseTheme.CoverGlow),
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
+    var pendingDelete by remember { mutableStateOf<PlaylistEntity?>(null) }
+    var pendingRemove by remember { mutableStateOf<PlaylistTrackEntity?>(null) }
+    var infoTrack by remember { mutableStateOf<PlaylistTrackEntity?>(null) }
+
+    pendingDelete?.let { playlist ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(tx("Delete this playlist?")) },
+            text = { Text(tx("This removes the playlist from this device. Audio files stay where they are.")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDelete(playlist)
+                    pendingDelete = null
+                }) { Text(tx("Delete"), color = Color(0xFFFF9D8F)) }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(tx("Cancel")) } },
+        )
+    }
+
+    infoTrack?.let { track ->
+        AlertDialog(
+            onDismissRequest = { infoTrack = null },
+            title = { Text(track.title) },
+            text = {
+                val artist = if (isUnknownSentinel(track.artist)) tx("Unknown artist") else track.artist
+                Text("$artist\n${tx("Duration")}: ${ltrIsolate(com.pulseplay.library.formatClock(track.durationMs))}")
+            },
+            confirmButton = { TextButton(onClick = { infoTrack = null }) { Text(tx("Close")) } },
+        )
+    }
+    pendingRemove?.let { track ->
+        AlertDialog(
+            onDismissRequest = { pendingRemove = null },
+            title = { Text(tx("Remove")) },
+            text = { Text(track.title) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onRemoveTrack(track)
+                    pendingRemove = null
+                }) { Text(tx("Remove")) }
+            },
+            dismissButton = { TextButton(onClick = { pendingRemove = null }) { Text(tx("Cancel")) } },
+        )
+    }
 
     if (showCreateDialog) {
         AlertDialog(
@@ -107,17 +164,22 @@ fun PlaylistScreen(
     if (selectedPlaylist == null) {
         Column(modifier.fillMaxSize().padding(horizontal = 18.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 12.dp)
-                    .height(104.dp).clip(RoundedCornerShape(25.dp)).background(Surface)
-                    .combinedClickable(onClick = { showCreateDialog = true }),
-                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.PlaylistAdd, contentDescription = null, tint = Mint)
-                Spacer(Modifier.size(10.dp))
-                Text(tx("Create a playlist"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                Text(tx("YOUR COLLECTION"), color = TextMuted, fontSize = 11.sp, letterSpacing = 1.4.sp, modifier = Modifier.weight(1f))
+                Button(
+                    onClick = { showCreateDialog = true },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accent,
+                        contentColor = palette.onAccent(),
+                    ),
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, tint = palette.onAccent())
+                    Spacer(Modifier.size(4.dp))
+                    Text(tx("Create a playlist"), color = palette.onAccent())
+                }
             }
-            Text(tx("YOUR COLLECTION"), color = TextMuted, fontSize = 11.sp, letterSpacing = 1.4.sp)
             if (errorMessage != null) {
                 Text(errorMessage, color = Color(0xFFFF9D8F), modifier = Modifier.padding(vertical = 8.dp))
             }
@@ -143,17 +205,34 @@ fun PlaylistScreen(
                         ) {
                             Box(
                                 Modifier.size(62.dp).clip(RoundedCornerShape(18.dp))
-                                    .background(Brush.linearGradient(listOf(Color(0xFF31523D), Elevated))),
+                                    .background(Brush.linearGradient(listOf(palette.accent, palette.secondary, Elevated))),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Mint, modifier = Modifier.size(30.dp))
+                                val preview = previews[playlist.id]
+                                if (preview != null) {
+                                    Artwork(preview, Modifier.fillMaxSize(), accent = palette.accent, cornerRadius = 0.dp)
+                                } else {
+                                    Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = palette.accent, modifier = Modifier.size(30.dp))
+                                }
                             }
                             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                                 Text(playlist.name, color = TextPrimary, fontWeight = FontWeight.Bold)
                                 Text(tx("Saved offline · tap to open"), color = TextMuted, fontSize = 12.sp)
                             }
-                            IconButton(onClick = { onDelete(playlist) }) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = tx("Delete playlist"), tint = TextMuted)
+                            var menuExpanded by remember(playlist.id) { mutableStateOf(false) }
+                            Box {
+                                IconButton(onClick = { menuExpanded = true }) {
+                                    Icon(Icons.Rounded.MoreVert, contentDescription = tx("More"), tint = TextMuted)
+                                }
+                                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(tx("Delete playlist")) },
+                                        onClick = {
+                                            menuExpanded = false
+                                            pendingDelete = playlist
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -167,14 +246,14 @@ fun PlaylistScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.Rounded.ArrowBack, contentDescription = tx("Back to playlists"), tint = TextPrimary)
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tx("Back to playlists"), tint = TextPrimary)
                 }
                 Column(Modifier.weight(1f)) {
                     Text(selectedPlaylist.name, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Text("${tracks.size} ${tx("tracks · drag to reorder")}", color = TextMuted, fontSize = 12.sp)
                 }
                 IconButton(onClick = { onAddSongs(selectedPlaylist.id) }) {
-                    Icon(Icons.Rounded.PlaylistAdd, contentDescription = tx("Add songs"), tint = Mint)
+                    Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = tx("Add songs"), tint = palette.accent)
                 }
             }
             if (tracks.isEmpty()) {
@@ -216,6 +295,11 @@ fun PlaylistScreen(
                                     })
                                 }
                             },
+                            onInfo = { infoTrack = it },
+                            onPlayNext = { onPlayNext(it) },
+                            onAddTrack = { onAddTrack(it) },
+                            onRemove = { pendingRemove = it },
+                            accent = palette.accent,
                         )
                     }
                 }
@@ -230,7 +314,23 @@ private fun PlaylistTrackRow(
     index: Int,
     onClick: () -> Unit,
     onMove: (Int) -> Unit,
+    onInfo: (PlaylistTrackEntity) -> Unit,
+    onPlayNext: (MediaEntry) -> Unit,
+    onAddTrack: (MediaEntry) -> Unit,
+    onRemove: (PlaylistTrackEntity) -> Unit,
+    accent: Color,
 ) {
+    val entry = remember(track) {
+        MediaEntry(
+            id = track.mediaId,
+            uri = android.net.Uri.parse(track.uri),
+            title = track.title,
+            artist = track.artist,
+            album = "",
+            durationMs = track.durationMs,
+        )
+    }
+    var menuExpanded by remember(track.mediaId) { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(Color.Transparent)
             .pointerInput(track.mediaId, index) {
@@ -253,17 +353,35 @@ private fun PlaylistTrackRow(
             .padding(horizontal = 8.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(Elevated),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Mint)
-        }
+        Text("≡", color = TextMuted, fontSize = 19.sp, modifier = Modifier.padding(end = 7.dp))
+        Artwork(entry, Modifier.size(52.dp), accent = accent)
         Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
-            Text(track.title, color = TextPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(track.artist, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(entry.displayTitle(tx("Untitled media")), color = TextPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.ContentOrLtr))
+            Text(entry.displayArtist(tx("Unknown artist")), color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.ContentOrLtr))
         }
-        Icon(Icons.Rounded.PlayArrow, contentDescription = "Play track", tint = TextMuted)
+        Box {
+            androidx.compose.material3.IconButton(onClick = { menuExpanded = true }) {
+                Icon(Icons.Rounded.MoreVert, contentDescription = tx("More"), tint = TextMuted)
+            }
+            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                DropdownMenuItem(
+                    text = { Text(tx("Play next")) },
+                    onClick = { menuExpanded = false; onPlayNext(entry) },
+                )
+                DropdownMenuItem(
+                    text = { Text(tx("Add to playlist")) },
+                    onClick = { menuExpanded = false; onAddTrack(entry) },
+                )
+                DropdownMenuItem(
+                    text = { Text(tx("Remove")) },
+                    onClick = { menuExpanded = false; onRemove(track) },
+                )
+                DropdownMenuItem(
+                    text = { Text(tx("Track info")) },
+                    onClick = { menuExpanded = false; onInfo(track) },
+                )
+            }
+        }
     }
 }
 
