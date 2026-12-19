@@ -1,0 +1,10 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_hero_description"
+    android:initialLayout="@layout/widget_hero"
+    android:minWidth="250dp"
+    android:minHeight="190dp"
+    android:minResizeWidth="180dp"
+    android:minResizeHeight="130dp"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:updatePeriodMillis="0" />

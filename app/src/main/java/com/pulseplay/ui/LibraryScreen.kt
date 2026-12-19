@@ -39,6 +39,8 @@ import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
@@ -59,6 +61,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -136,6 +140,67 @@ data class LibraryHeaderCallbacks(
     val onStats: () -> Unit,
 )
 
+data class HomeBannerState(
+    val title: String,
+    val message: String,
+    val action: String,
+    val palette: PulsePalette,
+)
+
+data class HomeBannerCallbacks(
+    val onAction: () -> Unit,
+    val onDismiss: () -> Unit,
+)
+
+data class EmptyLibraryAction(val label: String, val onClick: () -> Unit)
+
+@Composable
+fun HomeBanner(state: HomeBannerState, callbacks: HomeBannerCallbacks) {
+    var expanded by remember(state.title) { mutableStateOf(false) }
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = state.palette.surface),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(
+                    Modifier.weight(1f).clickable { expanded = !expanded },
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(state.title, color = state.palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(state.message, color = state.palette.textMuted, fontSize = 13.sp, maxLines = if (expanded) 3 else 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(onClick = { expanded = !expanded }) {
+                    Icon(
+                        if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = tx(if (expanded) "Collapse message" else "Expand message"),
+                        tint = state.palette.accent,
+                    )
+                }
+                IconButton(onClick = callbacks.onDismiss) {
+                    Icon(Icons.Rounded.Close, contentDescription = tx("Dismiss message"), tint = state.palette.textMuted)
+                }
+                FilledTonalButton(
+                    onClick = callbacks.onAction,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = state.palette.accent,
+                        contentColor = state.palette.onAccent(),
+                    ),
+                ) { Text(tx(state.action), maxLines = 1) }
+            }
+            androidx.compose.animation.AnimatedVisibility(visible = expanded) {
+                Text(
+                    state.message,
+                    color = state.palette.textMuted,
+                    fontSize = 14.sp,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun LibraryHeader(
     state: LibraryHeaderState,
@@ -190,14 +255,14 @@ fun LibraryHeader(
                     Text(
                         "DAWI",
                         color = TextPrimary,
-                        fontSize = 24.sp,
+                        fontSize = 26.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-0.6).sp,
                     )
                     Text(
                         greetingSubtitle(state.firstName, state.arabic),
                         color = TextMuted,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = androidx.compose.ui.text.TextStyle(
@@ -274,7 +339,7 @@ fun LibraryTabs(
                     tx(tab.label),
                     color = if (active) palette.onAccent() else TextMuted,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                 )
             }
         }
@@ -545,9 +610,8 @@ fun LibraryScreen(
         !hasPermission -> EmptyLibrary(
             title = tx("Your sound, right here"),
             message = tx("DAWI only reads media stored on this device."),
-            button = tx("Browse local media"),
+            action = EmptyLibraryAction(tx("Browse local media"), onRequestPermission),
             errorMessage = errorMessage,
-            onAction = onRequestPermission,
             icon = Icons.Rounded.LibraryMusic,
             modifier = modifier,
             accent = palette.accent,
@@ -571,9 +635,8 @@ fun LibraryScreen(
                     EmptyLibrary(
                         title = tx("No local matches"),
                         message = tx("Try another title, artist, or album."),
-                        button = null,
+                        action = null,
                         errorMessage = errorMessage,
-                        onAction = null,
                         icon = Icons.Rounded.LibraryMusic,
                         modifier = Modifier.weight(1f),
                         accent = palette.accent,
@@ -587,9 +650,8 @@ fun LibraryScreen(
                     } else {
                         tx("Try another title, artist, or album.")
                     },
-                    button = null,
+                    action = null,
                     errorMessage = errorMessage,
-                    onAction = null,
                     icon = if (tab == LibraryTab.Videos) Icons.Rounded.VideoLibrary else Icons.Rounded.LibraryMusic,
                     modifier = modifier,
                     accent = palette.accent,
@@ -909,9 +971,8 @@ private fun SelectionActionRow(
 private fun EmptyLibrary(
     title: String,
     message: String,
-    button: String?,
+    action: EmptyLibraryAction?,
     errorMessage: String?,
-    onAction: (() -> Unit)?,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     modifier: Modifier = Modifier,
     accent: Color,
@@ -937,12 +998,12 @@ private fun EmptyLibrary(
                 lineHeight = 21.sp,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
-            if (button != null && onAction != null) {
+            if (action != null) {
                 Spacer(Modifier.height(18.dp))
                 Button(
-                    onClick = onAction,
+                    onClick = action.onClick,
                     colors = ButtonDefaults.buttonColors(containerColor = accent),
-                ) { Text(button, color = if ((accent.red * 0.299f + accent.green * 0.587f + accent.blue * 0.114f) > 0.64f) Ink else Color.White) }
+                ) { Text(action.label, color = if ((accent.red * 0.299f + accent.green * 0.587f + accent.blue * 0.114f) > 0.64f) Ink else Color.White) }
             }
         }
     }

@@ -1,3 +1,11 @@
 <resources>
     <string name="app_name">DAWI</string>
+    <string name="widget_album_art">Album artwork</string>
+    <string name="widget_default_title">DAWI</string>
+    <string name="widget_default_artist">Your music, at a glance</string>
+    <string name="widget_open_player">Open DAWI player</string>
+    <string name="widget_progress">Playback progress</string>
+    <string name="widget_hero_description">Large DAWI player with artwork and full controls</string>
+    <string name="widget_medium_description">DAWI medium playback bar</string>
+    <string name="widget_compact_description">DAWI compact music control tile</string>
 </resources>

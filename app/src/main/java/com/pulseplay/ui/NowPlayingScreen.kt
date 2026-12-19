@@ -139,6 +139,7 @@ data class NowPlayingState(
     val durationMs: Long,
     val audioSessionId: Int,
     val theme: PulseTheme,
+    val isLightMode: Boolean = theme.isLight,
     val coverAccent: Color,
     val blurredBackdrop: Boolean,
     val queue: List<MediaEntry>,
@@ -318,7 +319,7 @@ fun NowPlayingScreen(
     var screenResumed by remember(lifecycleOwner) {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
-    val palette = pulsePalette(theme, sampledAccent)
+    val palette = pulsePalette(theme, sampledAccent, state.isLightMode)
     val backdrop by animateColorAsState(
         targetValue = palette.accentGlow.copy(alpha = 0.42f),
         label = "cover matched background",
@@ -515,7 +516,7 @@ fun NowPlayingScreen(
                         Text(
                             entry?.title ?: tx("Choose a local track"),
                             color = TextPrimary,
-                            fontSize = 22.sp,
+                            fontSize = 24.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -524,7 +525,7 @@ fun NowPlayingScreen(
                         Text(
                             entry?.displayArtist(tx("Unknown artist")) ?: tx("DAWI · Offline"),
                             color = TextMuted,
-                            fontSize = 14.sp,
+                            fontSize = 15.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = TextStyle(textDirection = TextDirection.ContentOrLtr),
@@ -1086,8 +1087,8 @@ private fun NowPlayingTransportControls(
             accent = palette.accent,
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(formatTime(player.positionMs), color = TextMuted, fontSize = 11.sp, style = TextStyle(textDirection = TextDirection.Ltr))
-            Text(if (player.durationMs > 0) formatTime(player.durationMs) else "—:—", color = TextMuted, fontSize = 11.sp, style = TextStyle(textDirection = TextDirection.Ltr))
+            Text(formatTime(player.positionMs), color = TextMuted, fontSize = 12.sp, style = TextStyle(textDirection = TextDirection.Ltr))
+            Text(if (player.durationMs > 0) formatTime(player.durationMs) else "—:—", color = TextMuted, fontSize = 12.sp, style = TextStyle(textDirection = TextDirection.Ltr))
         }
         Row(
             Modifier.fillMaxWidth(),

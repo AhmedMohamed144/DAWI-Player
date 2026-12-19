@@ -20,6 +20,7 @@ import com.pulseplay.data.PlayEventEntity
 import com.pulseplay.data.PlayRules
 import com.pulseplay.data.PulsePlayDatabase
 import com.pulseplay.data.TrackStatsEntity
+import com.pulseplay.widget.WidgetStateStore
 import java.util.Calendar
 import java.util.Locale
 
@@ -42,33 +43,39 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        val player = ExoPlayer.Builder(this).build().apply {
-            setAudioAttributes(AudioAttributes.DEFAULT, true)
-            addListener(object : Player.Listener {
-                override fun onAudioSessionIdChanged(audioSessionId: Int) {
-                    if (audioSessionId != 0) PlaybackAudioSession.sessionId.value = audioSessionId
-                }
+        val player = ExoPlayer.Builder(this).build()
+        player.setAudioAttributes(AudioAttributes.DEFAULT, true)
+        player.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                if (audioSessionId != 0) PlaybackAudioSession.sessionId.value = audioSessionId
+            }
 
-                override fun onPlaybackStateChanged(playbackState: Int) {
-                    val session = audioSessionId
-                    if (session != 0) PlaybackAudioSession.sessionId.value = session
-                    if (playbackState == Player.STATE_ENDED) flushSession()
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                val session = player.audioSessionId
+                if (session != 0) PlaybackAudioSession.sessionId.value = session
+                if (playbackState == Player.STATE_ENDED) flushSession()
+                updateWidgetState(player)
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                updateWidgetState(player)
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                flushSession()
+                mediaItem?.let {
+                    currentMediaKey = it.mediaId
+                    val metadata = it.mediaMetadata
+                    currentTitle = metadata.title?.toString().orEmpty()
+                    currentArtist = metadata.artist?.toString().orEmpty()
+                    currentAlbum = metadata.albumTitle?.toString().orEmpty()
+                    currentDurationMs = player.duration.coerceAtLeast(0L)
+                    sessionStartedAt = System.currentTimeMillis()
+                    listenedMs = 0L
                 }
-                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                    flushSession()
-                    mediaItem?.let {
-                        currentMediaKey = it.mediaId
-                        val metadata = it.mediaMetadata
-                        currentTitle = metadata.title?.toString().orEmpty()
-                        currentArtist = metadata.artist?.toString().orEmpty()
-                        currentAlbum = metadata.albumTitle?.toString().orEmpty()
-                        currentDurationMs = duration.coerceAtLeast(0L)
-                        sessionStartedAt = System.currentTimeMillis()
-                        listenedMs = 0L
-                    }
-                }
-            })
-        }
+                updateWidgetState(player)
+            }
+        })
         if (player.audioSessionId != 0) {
             PlaybackAudioSession.sessionId.value = player.audioSessionId
         }
@@ -80,6 +87,7 @@ class PlaybackService : MediaSessionService() {
         tickerJob?.cancel()
         tickerJob = scope.launch {
             var lastTick = System.currentTimeMillis()
+            var widgetUpdateAt = lastTick
             while (isActive) {
                 delay(1_000)
                 val now = System.currentTimeMillis()
@@ -92,7 +100,32 @@ class PlaybackService : MediaSessionService() {
                 ) {
                     listenedMs += elapsed
                 }
+                if (now - widgetUpdateAt >= 10_000L) {
+                    widgetUpdateAt = now
+                    updateWidgetState(player)
+                }
             }
+        }
+    }
+
+    private fun updateWidgetState(player: ExoPlayer) {
+        val item = player.currentMediaItem
+        val metadata = item?.mediaMetadata
+        val playing = player.isPlaying
+        val positionMs = player.currentPosition
+        val durationMs = player.duration
+        ioScope.launch {
+            WidgetStateStore.updateServicePlayback(
+                context = this@PlaybackService,
+                mediaKey = item?.mediaId,
+                title = metadata?.title?.toString().orEmpty(),
+                artist = metadata?.artist?.toString().orEmpty(),
+                album = metadata?.albumTitle?.toString().orEmpty(),
+                uri = item?.localConfiguration?.uri,
+                playing = playing,
+                positionMs = positionMs,
+                durationMs = durationMs,
+            )
         }
     }
 

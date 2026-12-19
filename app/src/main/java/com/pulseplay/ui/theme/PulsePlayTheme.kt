@@ -99,6 +99,12 @@ enum class PulseTheme(
     }
 }
 
+enum class ThemeMode(val label: String) {
+    Dark("Dark"),
+    Light("Light"),
+    FollowSystem("Follow System"),
+}
+
 data class PulsePalette(
     val primary: Color,
     val secondary: Color,
@@ -114,32 +120,53 @@ data class PulsePalette(
     fun onAccent(): Color = primary.readableOn()
 }
 
-fun pulsePalette(theme: PulseTheme, cover: Color? = null): PulsePalette {
-    val accent = if (theme == PulseTheme.CoverGlow) {
+fun pulsePalette(theme: PulseTheme, cover: Color? = null, isLightOverride: Boolean? = null): PulsePalette {
+    val baseAccent = if (theme == PulseTheme.CoverGlow) {
         (cover ?: WarmCrimson).harmonizedAccent()
     } else theme.primary
+    val isLight = isLightOverride ?: theme.isLight
+    val background = if (isLight == theme.isLight) theme.background else if (isLight) {
+        Color(0xFFF7F5F9)
+    } else {
+        Color(0xFF121018)
+    }
+    val accent = if (isLight == theme.isLight) baseAccent else baseAccent.withContrastAgainst(background)
     val secondary = if (theme == PulseTheme.CoverGlow) {
         if (cover != null) accent.companionAccent() else WarmAmber.harmonizedAccent()
     } else theme.secondary
-    val textPrimary = if (theme.isLight) Color(0xFF141414) else TextPrimary
-    val textMuted = if (theme.isLight) Color(0xFF555555) else TextMuted
-    val surface = theme.surfaceColor ?: if (theme.isLight) {
-        theme.background.lift(-0.035f)
-    } else theme.background.lift(0.055f)
-    val elevated = if (theme.isLight) {
-        theme.background.lift(-0.075f)
-    } else theme.background.lift(0.11f)
+    val textPrimary = if (isLight) Color(0xFF141414) else TextPrimary
+    val textMuted = if (isLight) Color(0xFF555555) else TextMuted
+    val surface = theme.surfaceColor?.takeIf { isLight == theme.isLight } ?: if (isLight) {
+        background.lift(-0.035f)
+    } else background.lift(0.055f)
+    val elevated = if (isLight) background.lift(-0.075f) else background.lift(0.11f)
     return PulsePalette(
         primary = accent,
         secondary = secondary,
         accentGlow = accent.lighten(),
-        background = theme.background,
+        background = background,
         surface = surface,
         elevated = elevated,
         textPrimary = textPrimary,
         textMuted = textMuted,
-        isLight = theme.isLight,
+        isLight = isLight,
     )
+}
+
+private fun Color.withContrastAgainst(background: Color): Color {
+    fun contrast(color: Color): Float {
+        val foregroundLuminance = color.relativeLuminance()
+        val backgroundLuminance = background.relativeLuminance()
+        return (maxOf(foregroundLuminance, backgroundLuminance) + 0.05f) /
+            (minOf(foregroundLuminance, backgroundLuminance) + 0.05f)
+    }
+
+    var adjusted = this
+    repeat(4) {
+        if (contrast(adjusted) >= 3f) return adjusted
+        adjusted = if (background.relativeLuminance() > 0.5f) adjusted.darken() else adjusted.lighten()
+    }
+    return adjusted
 }
 
 fun Color.darken(): Color = Color(red * 0.42f, green * 0.42f, blue * 0.42f)

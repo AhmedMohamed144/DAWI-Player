@@ -9,6 +9,7 @@ import android.content.ActivityNotFoundException
 import android.net.Uri
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.graphics.Bitmap
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -45,6 +46,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -79,6 +81,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,6 +103,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDirection
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -131,6 +137,10 @@ import com.pulseplay.playback.LrcLyrics
 import com.pulseplay.playback.LyricOrigin
 import com.pulseplay.playback.ResolvedLyrics
 import com.pulseplay.playback.PlaybackService
+import com.pulseplay.DeepLinkRequest
+import com.pulseplay.DeepLinkTarget
+import com.pulseplay.widget.DawiWidgetProvider
+import com.pulseplay.widget.WidgetStateStore
 import com.pulseplay.playback.PlaybackAudioSession
 import com.pulseplay.playback.LyricsFetcher
 import com.pulseplay.notifications.InactivityReminderScheduler
@@ -143,6 +153,7 @@ import com.pulseplay.ui.theme.PulseTheme
 import com.pulseplay.ui.theme.pulsePalette
 import com.pulseplay.ui.theme.readableOn
 import com.pulseplay.ui.theme.ThemePreviewCard
+import com.pulseplay.ui.theme.ThemeMode
 import com.pulseplay.ui.PlaybackPositionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -161,8 +172,51 @@ import android.media.RingtoneManager
 import androidx.media3.common.PlaybackParameters
 import com.pulseplay.data.AlbumOverrideEntity
 
+private fun saveProfileAvatar(context: android.content.Context, uri: Uri): String {
+    val resolver = context.contentResolver
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    val boundsStream = resolver.openInputStream(uri) ?: throw IOException("The selected profile image could not be opened.")
+    boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("The selected profile image is invalid.")
+
+    var sampleSize = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > 512) sampleSize *= 2
+    val imageStream = resolver.openInputStream(uri) ?: throw IOException("The selected profile image could not be opened.")
+    val decoded = imageStream.use {
+        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sampleSize })
+    } ?: throw IOException("The selected profile image could not be decoded.")
+    val scale = minOf(1f, 512f / maxOf(decoded.width, decoded.height))
+    val bitmap = if (scale < 1f) {
+        Bitmap.createScaledBitmap(
+            decoded,
+            (decoded.width * scale).toInt().coerceAtLeast(1),
+            (decoded.height * scale).toInt().coerceAtLeast(1),
+            true,
+        ).also { if (it !== decoded) decoded.recycle() }
+    } else decoded
+    val file = java.io.File(context.filesDir, "profile/avatar.jpg")
+    file.parentFile?.mkdirs()
+    val atomic = android.util.AtomicFile(file)
+    val output = atomic.startWrite()
+    try {
+        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 90, output)) {
+            throw IOException("The selected profile image could not be encoded.")
+        }
+        atomic.finishWrite(output)
+    } catch (error: IOException) {
+        atomic.failWrite(output)
+        throw error
+    } finally {
+        bitmap.recycle()
+    }
+    return file.absolutePath
+}
+
 @Composable
-fun PulsePlayApp() {
+fun PulsePlayApp(
+    deepLink: DeepLinkRequest? = null,
+    onDeepLinkConsumed: (DeepLinkRequest) -> Unit = {},
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val preferences = remember(context) {
@@ -174,6 +228,7 @@ fun PulsePlayApp() {
     var fullPlayer by remember { mutableStateOf(false) }
     var currentVideo by remember { mutableStateOf<MediaEntry?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+    var homeBannerDismissed by remember { mutableStateOf(false) }
     var settingsSection by remember { mutableStateOf<SettingsSection?>(null) }
     var showStats by remember { mutableStateOf(false) }
     var showMemories by remember { mutableStateOf(false) }
@@ -184,6 +239,16 @@ fun PulsePlayApp() {
     var playlistError by remember { mutableStateOf<String?>(null) }
     var onboardingComplete by remember { mutableStateOf(preferences.getBoolean("onboarding_complete", false)) }
     var firstName by remember { mutableStateOf(preferences.getString("first_name", "").orEmpty()) }
+    var profileAvatarPath by remember { mutableStateOf(preferences.getString("profile_avatar_path", null)) }
+    var gender by remember {
+        mutableStateOf(preferences.getString("profile_gender", "Male").let { if (it == "Female") "Female" else "Male" })
+    }
+    var themeModeName by remember {
+        mutableStateOf(preferences.getString("theme_mode", ThemeMode.FollowSystem.name) ?: ThemeMode.FollowSystem.name)
+    }
+    val themeMode = remember(themeModeName) {
+        ThemeMode.entries.firstOrNull { it.name == themeModeName } ?: ThemeMode.FollowSystem
+    }
     var selectedAppIcon by remember { mutableIntStateOf(preferences.getInt("app_icon_index", 11)) }
     var syncIconWithTheme by remember { mutableStateOf(preferences.getBoolean("sync_icon_theme", false)) }
     var backdropGeneration by remember { mutableIntStateOf(0) }
@@ -194,6 +259,12 @@ fun PulsePlayApp() {
     }
     val theme = remember(themeName) {
         PulseTheme.entries.firstOrNull { it.name == themeName } ?: PulseTheme.DawiMidnight
+    }
+    val systemDark = isSystemInDarkTheme()
+    val isLightMode = when (themeMode) {
+        ThemeMode.Dark -> false
+        ThemeMode.Light -> true
+        ThemeMode.FollowSystem -> !systemDark
     }
     var coverAccent by remember { mutableStateOf(Color(0xFFE15A45)) }
     var blurredBackdrop by remember {
@@ -209,6 +280,29 @@ fun PulsePlayApp() {
     var pendingRingtone by remember { mutableStateOf<Pair<MediaEntry, Int>?>(null) }
     var reminderFrequency by remember { mutableStateOf(preferences.getString("reminder_frequency", "off") ?: "off") }
     var arabicLanguage by remember { mutableStateOf(preferences.getBoolean("arabic", false)) }
+    var chessTestMode by remember { mutableStateOf(preferences.getBoolean("chess_test_mode", false)) }
+    var chessRankIndex by remember { mutableIntStateOf(preferences.getInt("chess_rank_index", 0).coerceIn(0, 5)) }
+    var showChessCelebration by remember { mutableStateOf(false) }
+    var promotionCelebration by remember { mutableStateOf(false) }
+    var supportRankPending by remember { mutableStateOf(false) }
+    val chessRanks = remember { listOf("Pawn", "Knight", "Bishop", "Rook", "Queen", "King") }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val shouldAdvanceRank by rememberUpdatedState(supportRankPending && chessTestMode)
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && shouldAdvanceRank) {
+                supportRankPending = false
+                val nextRankIndex = (chessRankIndex + 1).coerceAtMost(chessRanks.lastIndex)
+                promotionCelebration = nextRankIndex > chessRankIndex
+                chessRankIndex = nextRankIndex
+                preferences.edit().putInt("chess_rank_index", chessRankIndex).apply()
+                promotionCelebration = true
+                showChessCelebration = true
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val backdropSaveFailure = tx("Could not save this backdrop.", arabicLanguage)
     val backdropAccessFailure = tx("DAWI could not access the selected image.", arabicLanguage)
     val backdropClearFailure = tx("Could not clear the custom backdrop.", arabicLanguage)
@@ -252,6 +346,11 @@ fun PulsePlayApp() {
     var allTrackStats by remember { mutableStateOf<List<TrackStatsEntity>>(emptyList()) }
     var currentBookmark by remember { mutableStateOf<TrackBookmarkEntity?>(null) }
     val playlists by playlistRepository.observePlaylists().collectAsState(initial = emptyList())
+    var playlistsLoaded by remember { mutableStateOf(false) }
+    LaunchedEffect(playlistRepository) {
+        playlistRepository.observePlaylists().first()
+        playlistsLoaded = true
+    }
     var playlistPreviews by remember { mutableStateOf<Map<Long, MediaEntry>>(emptyMap()) }
     var playlistTrackPreviews by remember { mutableStateOf<Map<Long, List<String>>>(emptyMap()) }
     var playlistSummaries by remember { mutableStateOf<Map<Long, PlaylistSummary>>(emptyMap()) }
@@ -294,7 +393,7 @@ fun PulsePlayApp() {
         }
     }
     val audioSessionId by PlaybackAudioSession.sessionId.collectAsState()
-    val palette = pulsePalette(theme, coverAccent)
+    val palette = pulsePalette(theme, coverAccent, isLightMode)
     SideEffect {
         val window = (context as? android.app.Activity)?.window ?: return@SideEffect
         WindowInsetsControllerCompat(window, window.decorView).apply {
@@ -408,6 +507,29 @@ fun PulsePlayApp() {
         )
     }
     val currentCategory = currentResolvedEntry?.let { mediaCategories[it.id] } ?: SmartCategory.MUSIC
+    LaunchedEffect(currentEntry?.mediaKey) { homeBannerDismissed = false }
+    LaunchedEffect(currentResolvedEntry?.id, theme, themeMode, isLightMode, coverAccent, isPlaying, currentFavorite) {
+        val entry = currentResolvedEntry
+        WidgetStateStore.updateFromApp(
+            context = context,
+            entry = entry,
+            palette = palette,
+            playing = isPlaying,
+            positionMs = playbackPosition.value,
+            durationMs = durationMs,
+            favorite = currentFavorite,
+            glassy = theme == PulseTheme.CoverGlow && !isLightMode,
+        )
+        while (isActive) {
+            delay(15_000L)
+            WidgetStateStore.updatePlayback(
+                context = context,
+                playing = isPlaying,
+                positionMs = playbackPosition.value,
+                durationMs = durationMs,
+            )
+        }
+    }
     val pitchSemitones = remember(playbackPitch) {
         (12f * kotlin.math.ln(playbackPitch.coerceAtLeast(0.01f)) / kotlin.math.ln(2f)).coerceIn(-12f, 12f)
     }
@@ -474,6 +596,23 @@ fun PulsePlayApp() {
             selectedVideoPermission?.let {
                 results[it] == true || ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
             } == true
+    }
+    val profileAvatarPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val savedPath = withContext(Dispatchers.IO) { saveProfileAvatar(context, uri) }
+                    profileAvatarPath = savedPath
+                    preferences.edit().putString("profile_avatar_path", savedPath).apply()
+                } catch (error: IOException) {
+                    android.widget.Toast.makeText(context, tx("Could not save this profile photo.", arabicLanguage), android.widget.Toast.LENGTH_LONG).show()
+                } catch (error: SecurityException) {
+                    android.widget.Toast.makeText(context, tx("DAWI could not access the selected image.", arabicLanguage), android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -590,8 +729,10 @@ fun PulsePlayApp() {
         }
     }
 
+    var libraryScanComplete by remember { mutableStateOf(false) }
     LaunchedEffect(hasAudioPermission, hasVideoPermission, scanGeneration) {
         if (!hasAudioPermission && !hasVideoPermission) return@LaunchedEffect
+        libraryScanComplete = false
         libraryError = null
         try {
             val repository = LocalMediaRepository(context.contentResolver)
@@ -654,6 +795,8 @@ fun PulsePlayApp() {
             libraryError = "The device media library could not be read: ${error.message ?: "invalid media query"}"
         } catch (error: IllegalStateException) {
             libraryError = "The device media library could not be read: ${error.message ?: "media provider unavailable"}"
+        } finally {
+            libraryScanComplete = true
         }
     }
     LaunchedEffect(currentEntry?.id) {
@@ -886,6 +1029,69 @@ fun PulsePlayApp() {
         player.addMediaItem(insertAt, item)
         activeQueue = activeQueue.toMutableList().apply { add(insertAt, entry) }
         controllerError = null
+    }
+
+    LaunchedEffect(deepLink, playlists, playlistsLoaded, songs, allSongs, mediaCategories, controller, libraryScanComplete, hasAudioPermission, onboardingComplete) {
+        val request = deepLink ?: return@LaunchedEffect
+        if (!onboardingComplete) return@LaunchedEffect
+        if (request.target !is DeepLinkTarget.NowPlaying) {
+            showSettings = false
+            fullPlayer = false
+        }
+        when (val target = request.target) {
+            DeepLinkTarget.NowPlaying -> {
+                showSettings = false
+                fullPlayer = true
+                onDeepLinkConsumed(request)
+            }
+            is DeepLinkTarget.Playlist -> {
+                if (!playlistsLoaded) return@LaunchedEffect
+                val playlist = playlists.firstOrNull { it.id.toString() == target.value }
+                    ?: playlists.firstOrNull { it.name.equals(target.value, ignoreCase = true) }
+                if (playlist == null) {
+                    playlistError = tx("Could not find that playlist.", arabicLanguage)
+                    selectedTab = LibraryTab.Playlists
+                } else {
+                    selectedTab = LibraryTab.Playlists
+                    openPlaylistId = playlist.id
+                    showSettings = false
+                }
+                onDeepLinkConsumed(request)
+            }
+            is DeepLinkTarget.Track, is DeepLinkTarget.Surah -> {
+                if (!hasAudioPermission || !libraryScanComplete || controller == null) return@LaunchedEffect
+                val surahLink = target is DeepLinkTarget.Surah
+                val query = when (target) {
+                    is DeepLinkTarget.Track -> target.value
+                    is DeepLinkTarget.Surah -> target.value
+                    else -> ""
+                }
+                val queue = if (surahLink) {
+                    allSongs.filter { mediaCategories[it.id] == SmartCategory.QURAN }.ifEmpty { allSongs }
+                } else songs.ifEmpty { allSongs }
+                val match = query.toLongOrNull()?.let { id -> queue.firstOrNull { it.id == id } }
+                    ?: queue.firstOrNull { it.title.equals(query, ignoreCase = true) }
+                    ?: queue.firstOrNull {
+                        it.title.contains(query, ignoreCase = true) ||
+                            it.artist.contains(query, ignoreCase = true) ||
+                            (surahLink && it.album.contains(query, ignoreCase = true))
+                    }
+                if (match == null) {
+                    controllerError = tx(if (surahLink) "Could not find that Surah." else "Could not find that track.", arabicLanguage)
+                } else {
+                    selectedTab = LibraryTab.Songs
+                    showSettings = false
+                    openPlaylistId = null
+                    val playEntries = when {
+                        surahLink -> queue
+                        match in songs -> songs
+                        else -> listOf(match)
+                    }
+                    playQueue(playEntries, playEntries.indexOf(match).coerceAtLeast(0))
+                }
+                onDeepLinkConsumed(request)
+            }
+        }
     }
 
     fun createPlaylist(
@@ -1182,10 +1388,11 @@ fun PulsePlayApp() {
 
     val permissionGranted = if (selectedTab == LibraryTab.Videos) hasVideoPermission else hasAudioPermission
     BackHandler(
-        enabled = fullPlayer || currentVideo != null || showSettings || settingsSection != null ||
+        enabled = showChessCelebration || fullPlayer || currentVideo != null || showSettings || settingsSection != null ||
             showStats || showBedside || openPlaylistId != null || searchOpen || selectedTab != LibraryTab.Songs,
     ) {
         when {
+            showChessCelebration -> showChessCelebration = false
             showBedside -> showBedside = false
             currentVideo != null -> currentVideo = null
             fullPlayer -> fullPlayer = false
@@ -1250,6 +1457,15 @@ fun PulsePlayApp() {
                         onboardingComplete = true
                     },
                 ),
+            )
+        } else if (showChessCelebration) {
+            ChessCelebrationScreen(
+                state = ChessCelebrationState(
+                    rank = chessRanks[chessRankIndex],
+                    palette = palette,
+                    promotion = promotionCelebration,
+                ),
+                onDismiss = { showChessCelebration = false },
             )
         } else if (currentVideo != null) {
             currentVideo?.let { video ->
@@ -1349,6 +1565,11 @@ fun PulsePlayApp() {
                     selectedAppIcon = selectedAppIcon,
                     syncIconWithTheme = syncIconWithTheme,
                     firstName = firstName,
+                    themeMode = themeMode,
+                    profileAvatarPath = profileAvatarPath,
+                    gender = gender,
+                    chessTestMode = chessTestMode,
+                    chessRank = chessRanks[chessRankIndex],
                     hasCustomBackdrop = backdropFile.isFile,
                     backdropBlur = backdropBlur,
                     backdropDim = backdropDim,
@@ -1366,6 +1587,10 @@ fun PulsePlayApp() {
                         } else settingsSection = section
                     },
                     onThemeChange = ::updateTheme,
+                    onThemeModeChange = { mode ->
+                        themeModeName = mode.name
+                        preferences.edit().putString("theme_mode", mode.name).apply()
+                    },
                     onBlurredBackdropChange = {
                         blurredBackdrop = it
                         preferences.edit().putBoolean("blurred_backdrop", it).apply()
@@ -1437,6 +1662,34 @@ fun PulsePlayApp() {
                         firstName = it
                         preferences.edit().putString("first_name", it).apply()
                     },
+                    onProfileAvatarPick = { profileAvatarPicker.launch(arrayOf("image/*")) },
+                    onGenderChange = { selected ->
+                        gender = if (selected == "Female") "Female" else "Male"
+                        preferences.edit().putString("profile_gender", gender).apply()
+                    },
+                    onBuyCoffee = {
+                        supportRankPending = false
+                        try {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/sponsors/AhmedMohamed144")),
+                            )
+                            supportRankPending = chessTestMode
+                        } catch (error: ActivityNotFoundException) {
+                            android.widget.Toast.makeText(context, tx("No browser is available to open this link.", arabicLanguage), android.widget.Toast.LENGTH_LONG).show()
+                        } catch (error: SecurityException) {
+                            android.widget.Toast.makeText(context, tx("No browser is available to open this link.", arabicLanguage), android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    onChessTestModeChange = {
+                        chessTestMode = it
+                        preferences.edit().putBoolean("chess_test_mode", it).apply()
+                    },
+                    onShowChessRank = {
+                        promotionCelebration = false
+                        showSettings = false
+                        settingsSection = null
+                        showChessCelebration = true
+                    },
                     onPickBackdrop = { backdropPicker.launch(arrayOf("image/*")) },
                     onClearBackdrop = {
                         if (backdropFile.exists() && !backdropFile.delete()) {
@@ -1491,6 +1744,7 @@ fun PulsePlayApp() {
                             durationMs = durationMs,
                             audioSessionId = audioSessionId,
                             theme = theme,
+                            isLightMode = isLightMode,
                             coverAccent = coverAccent,
                             blurredBackdrop = blurredBackdrop,
                             queue = activeQueue,
@@ -1733,6 +1987,38 @@ fun PulsePlayApp() {
                             },
                             ),
                         )
+                        if (!homeBannerDismissed) {
+                            val bannerTitle = if (currentResolvedEntry != null) tx("Pick up where you left off") else tx("Your music, one tap away")
+                            val bannerMessage = currentResolvedEntry?.let {
+                                "${it.displayTitle(tx("Untitled media"))} · ${it.displayArtist(tx("Unknown artist"))}"
+                            } ?: tx("DAWI only reads media stored on this device.")
+                            HomeBanner(
+                                state = HomeBannerState(
+                                    title = bannerTitle,
+                                    message = bannerMessage,
+                                    action = when {
+                                        currentResolvedEntry != null -> "Open player"
+                                        !permissionGranted -> "Allow media access"
+                                        songs.isEmpty() -> "Rescan Library"
+                                        else -> "Play your music"
+                                    },
+                                    palette = palette,
+                                ),
+                                callbacks = HomeBannerCallbacks(
+                                    onAction = {
+                                        when {
+                                            currentResolvedEntry != null -> fullPlayer = true
+                                            !permissionGranted -> mediaPermissionLauncher.launch(
+                                                (listOfNotNull(audioPermission, videoPermission, selectedVideoPermission)).distinct().toTypedArray(),
+                                            )
+                                            songs.isNotEmpty() -> playQueue(songs, 0)
+                                            else -> scanGeneration++
+                                        }
+                                    },
+                                    onDismiss = { homeBannerDismissed = true },
+                                ),
+                            )
+                        }
                         LibraryTabs(selected = selectedTab, onSelect = { selectedTab = it }, palette = palette)
                         if (selectedTab == LibraryTab.Playlists) {
                             PlaylistScreen(
@@ -1892,7 +2178,7 @@ fun PulsePlayApp() {
                             )
                         }
                         MiniPlayer(
-                            state = MiniPlayerState(currentResolvedEntry, isPlaying, playbackPosition, durationMs, theme, coverAccent),
+                            state = MiniPlayerState(currentResolvedEntry, isPlaying, playbackPosition, durationMs, theme, coverAccent, isLightMode),
                             callbacks = MiniPlayerCallbacks(
                                 onOpen = { fullPlayer = true },
                                 onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
@@ -1963,6 +2249,7 @@ private data class MiniPlayerState(
     val durationMs: Long,
     val theme: PulseTheme,
     val coverAccent: Color,
+    val isLightMode: Boolean,
 )
 
 private data class MiniPlayerCallbacks(
@@ -1987,7 +2274,7 @@ private fun MiniPlayer(
     val onPlayPause = callbacks.onPlayPause
     val onNext = callbacks.onNext
     val onSwipeTrack = callbacks.onSwipeTrack
-    val palette = pulsePalette(theme, coverAccent)
+    val palette = pulsePalette(theme, coverAccent, state.isLightMode)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Box(
         modifier = Modifier
@@ -2001,6 +2288,7 @@ private fun MiniPlayer(
                     if (kotlin.math.abs(dragAmount) > 55f) onSwipeTrack(dragAmount < 0f)
                 }
             }
+
             .pointerInput(Unit) {
                 detectVerticalDragGestures { _, dragAmount ->
                     if (dragAmount < -55f) onOpen()

@@ -156,11 +156,7 @@ fun AudioFxSheet(
                     PresetChip(
                         label = tx(preset),
                         active = selectedPreset == preset,
-                        primary = accent,
-                        primaryContainer = MaterialTheme.colorScheme.primaryContainer,
-                        onPrimaryContainer = MaterialTheme.colorScheme.onPrimaryContainer,
-                        elevated = palette.elevated,
-                        text = palette.textPrimary,
+                        palette = palette,
                         onClick = {
                             if (preset != "Custom") {
                                 selectedPreset = preset
@@ -218,7 +214,6 @@ fun AudioFxSheet(
                 label = tx("Bass boost"),
                 checked = bassEnabled,
                 value = bassIntensity / 100f,
-                percentLabel = "${bassIntensity.toInt()}%",
                 palette = palette,
                 onCheckedChange = { bassEnabled = it; effects.setBassBoost(it, (bassIntensity * 10).toInt()) },
                 onIntensityChange = {
@@ -232,7 +227,6 @@ fun AudioFxSheet(
                 label = tx("Room reverb"),
                 checked = reverbEnabled,
                 value = reverbIntensity / 100f,
-                percentLabel = "${reverbIntensity.toInt()}%",
                 palette = palette,
                 onCheckedChange = { reverbEnabled = it; effects.setReverb(it, reverbIntensity.toInt()) },
                 onIntensityChange = {
@@ -246,7 +240,6 @@ fun AudioFxSheet(
                 label = tx("Virtualizer"),
                 checked = virtualizerEnabled,
                 value = virtualizerIntensity / 100f,
-                percentLabel = "${virtualizerIntensity.toInt()}%",
                 palette = palette,
                 onCheckedChange = { virtualizerEnabled = it; effects.setVirtualizer(it, (virtualizerIntensity * 10).toInt()) },
                 onIntensityChange = {
@@ -300,13 +293,10 @@ fun AudioFxSheet(
 private fun PresetChip(
     label: String,
     active: Boolean,
-    primary: Color,
-    primaryContainer: Color,
-    onPrimaryContainer: Color,
-    elevated: Color,
-    text: Color,
+    palette: PulsePalette,
     onClick: (() -> Unit)?,
 ) {
+    val primary = palette.accent
     FilterChip(
         selected = active,
         onClick = onClick ?: {},
@@ -314,10 +304,10 @@ private fun PresetChip(
         enabled = onClick != null,
         shape = CircleShape,
         colors = FilterChipDefaults.filterChipColors(
-            containerColor = elevated,
-            labelColor = text,
-            selectedContainerColor = primaryContainer,
-            selectedLabelColor = onPrimaryContainer,
+            containerColor = palette.elevated,
+            labelColor = palette.textPrimary,
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
         ),
         border = FilterChipDefaults.filterChipBorder(
             enabled = onClick != null,
@@ -335,12 +325,12 @@ private fun EffectToggle(
     label: String,
     checked: Boolean,
     value: Float,
-    percentLabel: String,
     palette: PulsePalette,
     onCheckedChange: (Boolean) -> Unit,
     onIntensityChange: (Float) -> Unit,
     showSwitch: Boolean = true,
 ) {
+    val percentLabel = "${(value * 100f).toInt()}%"
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Row(
             Modifier.fillMaxWidth(),

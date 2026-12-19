@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Delete
@@ -43,6 +44,8 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -59,6 +62,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Slider
@@ -78,6 +82,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -96,6 +102,7 @@ import com.pulseplay.ui.theme.Surface
 import com.pulseplay.ui.theme.TextMuted
 import com.pulseplay.ui.theme.TextPrimary
 import com.pulseplay.ui.theme.pulsePalette
+import com.pulseplay.ui.theme.ThemeMode
 import kotlin.math.roundToInt
 import com.pulseplay.BuildConfig
 import com.pulseplay.R
@@ -104,6 +111,7 @@ import com.pulseplay.library.MediaEntry
 private const val SUPPORT_URL = "https://github.com/sponsors/AhmedMohamed144"
 
 enum class SettingsSection(val title: String) {
+    Profile("Profile"),
     Appearance("Appearance & Themes"),
     Library("Library & Filters"),
     Lyrics("Lyrics"),
@@ -121,6 +129,7 @@ private data class SettingsSearchEntry(
 )
 
 private val settingsSearchRegistry = listOf(
+    SettingsSearchEntry(SettingsSection.Profile, listOf("Profile", "profile", "avatar", "display name", "gender", "الملف الشخصي", "الاسم", "الصورة")),
     SettingsSearchEntry(SettingsSection.Appearance, listOf("Appearance & Themes", "المظهر والسمات", "appearance", "themes", "theme", "cover glow", "artwork", "المظهر", "السمات", "السمة", "الغلاف")),
     SettingsSearchEntry(SettingsSection.Library, listOf("Library & Filters", "المكتبة والفلاتر", "library", "filters", "folders", "duration", "whatsapp", "telegram", "المكتبة", "الفلاتر", "المجلدات", "المدة", "واتساب")),
     SettingsSearchEntry(SettingsSection.Lyrics, listOf("Lyrics", "الكلمات", "lyrics", "lrc", "folder", "الكلمات", "مجلد")),
@@ -162,12 +171,18 @@ data class SettingsState(
     val backdropDim: Int,
     val hiddenTracks: List<MediaEntry> = emptyList(),
     val reminderFrequency: String = "off",
+    val themeMode: ThemeMode = ThemeMode.FollowSystem,
+    val profileAvatarPath: String? = null,
+    val gender: String = "Male",
+    val chessTestMode: Boolean = false,
+    val chessRank: String = "Pawn",
 )
 
 data class SettingsCallbacks(
     val onBack: () -> Unit,
     val onNavigate: (SettingsSection) -> Unit,
     val onThemeChange: (PulseTheme) -> Unit,
+    val onThemeModeChange: (ThemeMode) -> Unit,
     val onBlurredBackdropChange: (Boolean) -> Unit,
     val onMinAudioSecondsChange: (Int) -> Unit,
     val onExcludeWhatsAppChange: (Boolean) -> Unit,
@@ -187,6 +202,11 @@ data class SettingsCallbacks(
     val onAppIconChange: (Int) -> Unit,
     val onSyncIconWithThemeChange: (Boolean) -> Unit,
     val onFirstNameChange: (String) -> Unit,
+    val onProfileAvatarPick: () -> Unit,
+    val onGenderChange: (String) -> Unit,
+    val onBuyCoffee: () -> Unit,
+    val onChessTestModeChange: (Boolean) -> Unit,
+    val onShowChessRank: () -> Unit,
     val onPickBackdrop: () -> Unit,
     val onClearBackdrop: () -> Unit,
     val onBackdropBlurChange: (Int) -> Unit,
@@ -306,7 +326,7 @@ fun SettingsScreen(
             Text(
                 tx(section?.title ?: "Settings"),
                 color = TextPrimary,
-                fontSize = 21.sp,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
@@ -414,6 +434,21 @@ fun SettingsScreen(
                             }
                         }
                     }
+                    Text(tx("Theme mode"), color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        ThemeMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = state.themeMode == mode,
+                                onClick = { callbacks.onThemeModeChange(mode) },
+                                label = { Text(tx(mode.label), maxLines = 1, fontSize = 12.sp) },
+                            )
+                        }
+                    }
+                    Text(
+                        tx("Follow System uses your device's light or dark appearance."),
+                        color = palette.textMuted,
+                        fontSize = 13.sp,
+                    )
                     Text(tx("Themes"), color = palette.textPrimary, fontWeight = FontWeight.Bold)
                     SettingsToggleRow(
                         label = tx("Cover Glow"),
@@ -467,6 +502,70 @@ fun SettingsScreen(
                                         )
                                     }
                                     repeat(3 - themes.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                        }
+                    }
+                }
+                SettingsSection.Profile -> {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = palette.surface),
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            val avatar = remember(state.profileAvatarPath) {
+                                state.profileAvatarPath?.let { path ->
+                                    if (java.io.File(path).isFile) {
+                                        android.graphics.BitmapFactory.decodeFile(path)?.asImageBitmap()
+                                    } else null
+                                }
+                            }
+                            Box(
+                                Modifier.size(92.dp).clip(CircleShape).background(palette.elevated),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (avatar != null) {
+                                    ComposeImage(
+                                        bitmap = avatar,
+                                        contentDescription = tx("Profile avatar"),
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Crop,
+                                    )
+                                } else {
+                                    Icon(Icons.Rounded.Person, contentDescription = tx("Profile avatar"), tint = palette.accent, modifier = Modifier.size(48.dp))
+                                }
+                            }
+                            FilledTonalButton(
+                                onClick = callbacks.onProfileAvatarPick,
+                                colors = ButtonDefaults.filledTonalButtonColors(containerColor = palette.accent, contentColor = palette.onAccent()),
+                            ) {
+                                Icon(Icons.Rounded.CameraAlt, contentDescription = null)
+                                Spacer(Modifier.size(7.dp))
+                                Text(tx(if (state.profileAvatarPath == null) "Choose avatar" else "Change avatar"))
+                            }
+                            OutlinedTextField(
+                                value = state.firstName,
+                                onValueChange = callbacks.onFirstNameChange,
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                label = { Text(tx("Display name")) },
+                            )
+                            Text(tx("Gender"), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                listOf("Male", "Female").forEach { option ->
+                                    Button(
+                                        onClick = { callbacks.onGenderChange(option) },
+                                        modifier = Modifier.weight(1f),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (state.gender == option) palette.accent else palette.elevated,
+                                            contentColor = if (state.gender == option) palette.onAccent() else palette.textPrimary,
+                                        ),
+                                    ) { Text(tx(option)) }
                                 }
                             }
                         }
@@ -772,13 +871,6 @@ fun SettingsScreen(
                                     }
                                 }
                             }
-                            OutlinedTextField(
-                                value = state.firstName,
-                                onValueChange = callbacks.onFirstNameChange,
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                label = { Text(tx("Your first name (optional)")) },
-                            )
                         }
                     }
                     Card(
@@ -818,18 +910,37 @@ fun SettingsScreen(
                             Modifier.fillMaxWidth().padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(tx("Optional Support"), color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                            Text(tx("Buy Me a Coffee"), color = palette.textPrimary, fontWeight = FontWeight.Bold)
                             Text(tx("Support DAWI if you find it useful. Completely optional."), color = palette.textMuted, fontSize = 13.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Button(
-                                    onClick = { openSupportLink(context, arabicLanguage) },
+                                    onClick = callbacks.onBuyCoffee,
                                     modifier = Modifier.weight(1f),
                                     colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent()),
-                                ) { Text(tx("Support / Donate")) }
+                                ) {
+                                    Icon(Icons.Rounded.Coffee, contentDescription = null)
+                                    Spacer(Modifier.size(7.dp))
+                                    Text(tx("Buy Me a Coffee"))
+                                }
                                 OutlinedButton(
                                     onClick = { copySupportLink(context, arabicLanguage) },
                                     modifier = Modifier.weight(1f),
                                 ) { Text(tx("Copy Link")) }
+                            }
+                            SettingsToggleRow(
+                                label = tx("Test / mock mode — not a verified payment"),
+                                subtitle = tx("Returning from the coffee page advances a local chess rank only."),
+                                checked = state.chessTestMode,
+                                accent = palette.accent,
+                                onCheckedChange = callbacks.onChessTestModeChange,
+                            )
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text("${tx("Chess rank")}: ${tx(state.chessRank)}", color = palette.textPrimary)
+                                TextButton(onClick = callbacks.onShowChessRank) { Text(tx("View rank")) }
                             }
                         }
                     }
@@ -866,6 +977,7 @@ private fun SettingsGroupRow(
     onClick: () -> Unit,
 ) {
     val icon = when (section) {
+        SettingsSection.Profile -> Icons.Rounded.Person
         SettingsSection.Appearance -> Icons.Rounded.Palette
         SettingsSection.Library -> Icons.Rounded.Folder
         SettingsSection.Lyrics -> Icons.Rounded.MusicNote
@@ -907,6 +1019,7 @@ private fun sectionStatus(
     lyricsFolderConfigured: Boolean,
     arabicLanguage: Boolean,
 ): String = when (section) {
+    SettingsSection.Profile -> tx("Personal details stay on this device")
     SettingsSection.Appearance -> "${tx("Theme")}: ${tx(theme.title)}"
     SettingsSection.Library -> "${tx("Visible tracks")}: ${ltrIsolate("$visibleTrackCount")}"
     SettingsSection.Lyrics -> tx(if (lyricsFolderConfigured) "Lyrics folder ready" else "No lyrics folder")
