@@ -86,3 +86,12 @@
 - Verification: `.\gradlew.bat --no-daemon assembleDebug testDebugUnitTest` completed **BUILD SUCCESSFUL**.
 - Merged manifest audit: `android.permission.INTERNET` is declared; `RECORD_AUDIO` and `SYSTEM_ALERT_WINDOW` are absent; `com.pulseplay.fileprovider` is registered.
 - APK: `app\build\outputs\apk\debug\app-debug.apk`, 21,451,130 bytes.
+- Fixed PlaybackService player thread access by confining the ticker to `Dispatchers.Main.immediate` and dispatching Room writes through a dedicated IO scope; build and tests pass.
+
+## 2026-12-19 - Player crash and UI polish
+
+- Reduced `NowPlayingScreen` and `SettingsScreen` input signatures with immutable state/callback objects; split player, lyrics, and transport composables to address the Compose verifier crash risk.
+- Polished settings themes, folder overrides, lyrics fetch controls, bilingual copy, library rows, smart-playlist cards, and stats/memories cards; connected sequential cancellable lyrics fetching and a demo story preview.
+- `.\gradlew.bat --no-daemon :app:clean assembleDebug testDebugUnitTest`: **BUILD SUCCESSFUL**.
+- Merged manifest permissions match baseline plus `INTERNET`; `RECORD_AUDIO` and `SYSTEM_ALERT_WINDOW` are absent. `ACCESS_NETWORK_STATE` remains dependency-provided by Media3.
+- APK: `app\build\outputs\apk\debug\app-debug.apk`, 20,998,486 bytes.

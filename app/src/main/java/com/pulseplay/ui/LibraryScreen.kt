@@ -381,6 +381,10 @@ fun LibraryScreen(
                         onClick = { onPlay(displayedSongs, 0) },
                         enabled = displayedSongs.isNotEmpty(),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = palette.accent,
+                            contentColor = palette.onAccent(),
+                        ),
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.size(4.dp))
@@ -659,18 +663,18 @@ private fun MediaRow(
             )
             Spacer(Modifier.height(3.dp))
             if (inlineDuration != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        subtitle ?: entry.displayArtist(tx("Unknown artist")),
-                        color = TextMuted,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                        style = TextStyle(textDirection = TextDirection.ContentOrLtr),
-                    )
-                    Text(" · ", color = TextMuted, fontSize = 12.sp)
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            subtitle ?: entry.displayArtist(tx("Unknown artist")),
+                            color = TextMuted,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = TextStyle(textDirection = TextDirection.ContentOrLtr),
+                        )
+                        Text(" · ", color = TextMuted, fontSize = 12.sp)
                         Text(
                             ltrIsolate(inlineDuration),
                             color = TextMuted,

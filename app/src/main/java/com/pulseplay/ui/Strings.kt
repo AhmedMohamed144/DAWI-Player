@@ -193,7 +193,9 @@ private val arabicCopy = mapOf(
     "No track is playing" to "لا توجد مقطوعة قيد التشغيل",
     "Playback settings are ready for a future update." to "إعدادات التشغيل جاهزة لتحديث مستقبلي.",
     "Video settings are ready for a future update." to "إعدادات الفيديو جاهزة لتحديث مستقبلي.",
-    "Stats and listening memories are coming soon." to "الإحصاءات وذكريات الاستماع قريباً.",
+    "Stats and listening memories are coming soon." to "إحصاءات محلية وملخصات الاستماع.",
+    "PiP, gestures & orientation" to "صورة داخل صورة والإيماءات واتجاه الشاشة",
+    "On-device stats & story recaps" to "إحصاءات محلية وملخصات الاستماع",
     "Local backup and privacy controls are coming soon." to "النسخ الاحتياطي المحلي وعناصر الخصوصية قريباً.",
     "PulsePlay runs offline and reads media on this device." to "يعمل PulsePlay دون اتصال ويقرأ الوسائط على هذا الجهاز.",
     "About PulsePlay" to "حول PulsePlay",
@@ -223,6 +225,12 @@ private val arabicCopy = mapOf(
     "Most Played" to "الأكثر تشغيلاً",
     "Forgotten Gems" to "كنوز منسية",
     "Listening heatmap" to "خريطة الاستماع",
+    "Listening memories" to "ذكريات الاستماع",
+    "Open your listening story or preview the cards now." to "افتح قصة استماعك أو عاين البطاقات الآن.",
+    "Open Memories" to "افتح الذكريات",
+    "Keep listening to fill your heatmap." to "واصل الاستماع لملء خريطة نشاطك.",
+    "Keep listening to see your top tracks." to "واصل الاستماع لعرض مقطوعاتك المفضلة.",
+    "Keep listening to see your listening insights." to "واصل الاستماع لعرض إحصاءاتك.",
     "Top Songs" to "أفضل الأغاني",
     "Top Artists" to "أفضل الفنانون",
     "Top Albums" to "أفضل الألبومات",
@@ -247,7 +255,12 @@ private val arabicCopy = mapOf(
     "Strict Offline Mode" to "الوضع غير المتصل الصارم",
     "Guarantees zero network requests." to "يضمن عدم إجراء أي طلبات شبكية.",
     "Lyrics via LRCLIB (community database)" to "كلمات عبر LRCLIB (قاعدة بيانات مجتمعية)",
-    "Fetch missing lyrics for library" to "جلب الكلمات الناقصـة للمكتبة",
+    "Fetch missing lyrics for library" to "جلب الكلمات الناقصة للمكتبة",
+    "Fetching missing lyrics" to "جارٍ جلب الكلمات الناقصة",
+    "Tap to cancel" to "اضغط للإلغاء",
+    "Disabled by Strict Offline Mode" to "معطّل بسبب وضع عدم الاتصال الصارم",
+    "Enable Auto-fetch synced lyrics to continue." to "فعّل جلب الكلمات المتزامنة للمتابعة.",
+    "Fetch missing synced lyrics one track at a time." to "اجلب الكلمات المتزامنة الناقصة مقطوعةً تلو الأخرى.",
     "Paste lyrics" to "الصق الكلمات",
     "Pick .lrc" to "اختر ‎.lrc",
     "Edit search query" to "تعديل استعلام البحث",
@@ -304,6 +317,19 @@ fun playlistSummaryLabel(count: Int, durationMs: Long, arabic: Boolean): String 
 @Composable
 fun songCountLabel(count: Int): String =
     if (LocalArabic.current) arabicSongCount(count) else englishSongCount(count)
+
+@Composable
+fun trackCountLabel(count: Int): String {
+    val n = abs(count)
+    if (!LocalArabic.current) return "$count ${if (count == 1) "track" else "tracks"}"
+    val noun = when {
+        n == 1 -> "مقطوعة"
+        n == 2 -> "مقطوعتان"
+        n in 3..10 -> "مقطوعات"
+        else -> "مقطوعة"
+    }
+    return "${ltrIsolate("$count")} $noun"
+}
 
 @Composable
 fun collectionCountLabel(kind: String, count: Int): String {

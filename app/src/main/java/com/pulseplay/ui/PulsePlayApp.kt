@@ -105,14 +105,18 @@ import com.pulseplay.data.PlaylistTrackEntity
 import com.pulseplay.data.PulsePlayDatabase
 import com.pulseplay.data.TrackStatsEntity
 import com.pulseplay.data.SmartPlaylistRules
+import com.pulseplay.data.StatsSnapshot
+import com.pulseplay.data.ListeningRow
 import com.pulseplay.ui.SmartPlaylist
 import com.pulseplay.data.StatsRepository
+import com.pulseplay.stats.MemoriesDemo
 import com.pulseplay.playback.LyricLine
 import com.pulseplay.playback.LrcLyrics
 import com.pulseplay.playback.LyricOrigin
 import com.pulseplay.playback.ResolvedLyrics
 import com.pulseplay.playback.PlaybackService
 import com.pulseplay.playback.PlaybackAudioSession
+import com.pulseplay.playback.LyricsFetcher
 import com.pulseplay.ui.theme.Elevated
 import com.pulseplay.ui.theme.Ink
 import com.pulseplay.ui.theme.Surface
@@ -122,6 +126,9 @@ import com.pulseplay.ui.theme.PulseTheme
 import com.pulseplay.ui.theme.pulsePalette
 import com.pulseplay.ui.theme.ThemePreviewCard
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -145,6 +152,7 @@ fun PulsePlayApp() {
     var settingsSection by remember { mutableStateOf<SettingsSection?>(null) }
     var showStats by remember { mutableStateOf(false) }
     var showMemories by remember { mutableStateOf(false) }
+    var showDemoMemories by remember { mutableStateOf(false) }
     var showPlaylistPicker by remember { mutableStateOf(false) }
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var playlistName by remember { mutableStateOf("") }
@@ -178,6 +186,12 @@ fun PulsePlayApp() {
     var lyricOrigin by remember { mutableStateOf(LyricOrigin.None) }
     var lyricsTree by remember { mutableStateOf(preferences.getString("lyrics_tree", null)) }
     val lyricsCache = remember { mutableMapOf<Long, ResolvedLyrics>() }
+    val lyricsFetcher = remember(context) { LyricsFetcher(context) }
+    var lyricsConsent by remember { mutableStateOf(preferences.getBoolean("lyrics_consent", false)) }
+    var strictOffline by remember { mutableStateOf(preferences.getBoolean("strict_offline", false)) }
+    var demoPreview by remember { mutableStateOf(preferences.getBoolean("memories_demo", false)) }
+    var lyricsFetchProgress by remember { mutableStateOf<Float?>(null) }
+    var lyricsFetchJob by remember { mutableStateOf<Job?>(null) }
     var minAudioSeconds by remember { mutableStateOf(preferences.getInt("min_audio_seconds", 30)) }
     var excludeWhatsApp by remember { mutableStateOf(preferences.getBoolean("exclude_whatsapp", true)) }
     var excludeTelegram by remember { mutableStateOf(preferences.getBoolean("exclude_telegram", false)) }
@@ -575,6 +589,44 @@ fun PulsePlayApp() {
         }
     }
 
+    fun fetchMissingLyrics() {
+        if (strictOffline || !lyricsConsent || lyricsFetchJob?.isActive == true) return
+        val candidates = songs.toList()
+        if (candidates.isEmpty()) return
+        lyricsFetchJob = scope.launch {
+            lyricsFetchProgress = 0f
+            try {
+                candidates.forEachIndexed { index, entry ->
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    val local = withContext(Dispatchers.IO) {
+                        LrcLyrics.discover(context, entry, lyricsTree)
+                    }
+                    if (local.lines.isEmpty()) {
+                        val cached = withContext(Dispatchers.IO) { lyricsFetcher.fetch(entry) }
+                        val synced = cached?.syncedLrc
+                        if (entry.id == currentEntry?.id && !synced.isNullOrBlank()) {
+                            val parsed = LrcLyrics.parse(synced)
+                            if (parsed.isNotEmpty()) {
+                                val resolved = ResolvedLyrics(parsed, LyricOrigin.SyncedLrc)
+                                lyricsCache[entry.id] = resolved
+                                lyrics = resolved.lines
+                                lyricOrigin = resolved.origin
+                            }
+                        }
+                    }
+                    lyricsFetchProgress = (index + 1).toFloat() / candidates.size
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                controllerError = "Could not fetch missing lyrics: ${error.message ?: "request failed"}"
+            } finally {
+                lyricsFetchProgress = null
+                lyricsFetchJob = null
+            }
+        }
+    }
+
     val permissionGranted = if (selectedTab == LibraryTab.Videos) hasVideoPermission else hasAudioPermission
     BackHandler(enabled = fullPlayer || currentVideo != null || showSettings) {
         when {
@@ -614,13 +666,26 @@ fun PulsePlayApp() {
             }
         } else if (showStats) {
             if (showMemories) {
+                val memorySnapshot = if (showDemoMemories) {
+                    val demo = MemoriesDemo.build(144)
+                    StatsSnapshot(
+                        totalListenedMs = demo.totalMinutes * 60_000L,
+                        countedPlays = demo.totalSongs,
+                        topSongs = listOf(ListeningRow(demo.topSong, 42, 84_000L)),
+                        topArtists = listOf(ListeningRow(demo.topArtist, 38, 76_000L)),
+                        topAlbums = listOf(ListeningRow(demo.topAlbum, 31, 62_000L)),
+                        mostSkipped = emptyList(),
+                        heatmap = emptyList(),
+                    )
+                } else statsRepository.snapshot()
                 MemoriesScreen(
-                    snapshot = statsRepository.snapshot(),
-                    unlockMonthly = statsRepository.snapshot().countedPlays >= 40,
-                    unlockAnnual = statsRepository.snapshot().countedPlays >= 300,
+                    snapshot = memorySnapshot,
+                    unlockMonthly = showDemoMemories || memorySnapshot.countedPlays >= 40,
+                    unlockAnnual = showDemoMemories || memorySnapshot.countedPlays >= 300,
                     palette = palette,
                     onBack = {
                         showMemories = false
+                        showDemoMemories = false
                         showStats = true
                     },
                 )
@@ -629,161 +694,186 @@ fun PulsePlayApp() {
                     repository = statsRepository,
                     palette = palette,
                     onBack = { showStats = false },
-                    onMemories = { showMemories = true },
+                    onMemories = {
+                        showDemoMemories = false
+                        showMemories = true
+                    },
+                    onDemoPreview = {
+                        showDemoMemories = true
+                        showMemories = true
+                    },
                 )
             }
         } else if (showSettings) {
             SettingsScreen(
-                section = settingsSection,
-                onBack = {
-                    if (settingsSection != null) settingsSection = null else showSettings = false
-                },
-                onNavigate = { section ->
-                    if (section == SettingsSection.Stats) {
-                        showSettings = false
-                        showStats = true
-                    } else settingsSection = section
-                },
-                palette = palette,
-                theme = theme,
-                coverAccent = coverAccent,
-                onThemeChange = {
-                    themeName = it.name
-                    preferences.edit().putString("theme", it.name).apply()
-                },
-                blurredBackdrop = blurredBackdrop,
-                onBlurredBackdropChange = {
-                    blurredBackdrop = it
-                    preferences.edit().putBoolean("blurred_backdrop", it).apply()
-                },
-                minAudioSeconds = minAudioSeconds,
-                onMinAudioSecondsChange = {
-                    minAudioSeconds = it
-                    preferences.edit().putInt("min_audio_seconds", it).apply()
-                },
-                excludeWhatsApp = excludeWhatsApp,
-                onExcludeWhatsAppChange = {
-                    excludeWhatsApp = it
-                    preferences.edit().putBoolean("exclude_whatsapp", it).apply()
-                },
-                excludeTelegram = excludeTelegram,
-                onExcludeTelegramChange = {
-                    excludeTelegram = it
-                    preferences.edit().putBoolean("exclude_telegram", it).apply()
-                },
-                hideWhatsAppVideos = hideWhatsAppVideos,
-                onHideWhatsAppVideosChange = {
-                    hideWhatsAppVideos = it
-                    preferences.edit().putBoolean("hide_whatsapp_videos", it).apply()
-                },
-                folderCounts = folderCounts,
-                hiddenFolders = hiddenFolders,
-                overriddenFolders = overriddenFolders,
-                onFolderVisibilityChange = { folder, visible ->
-                    hiddenFolders = if (visible) hiddenFolders - folder else hiddenFolders + folder
-                    preferences.edit().putStringSet("hidden_folders", hiddenFolders).apply()
-                },
-                onDisableWhatsAppFilter = {
-                    excludeWhatsApp = false
-                    preferences.edit().putBoolean("exclude_whatsapp", false).apply()
-                },
-                visibleTrackCount = songs.size,
-                lyricsFolderConfigured = !lyricsTree.isNullOrBlank(),
-                onSetLyricsFolder = { lyricsFolderPicker.launch(null) },
-                onRescan = { scanGeneration++ },
-                lyricsStatus = when {
-                    currentEntry == null -> "No track is playing"
-                    lyrics.isEmpty() -> "No synced lyrics yet"
-                    else -> lyricOrigin.label
-                },
-                onLoadLyrics = { lyricsPicker.launch(arrayOf("text/plain", "application/octet-stream")) },
-                arabicLanguage = arabicLanguage,
-                onArabicLanguageChange = {
-                    arabicLanguage = it
-                    preferences.edit().putBoolean("arabic", it).apply()
-                },
-                lyricsConsent = preferences.getBoolean("lyrics_consent", false),
-                onLyricsConsentChange = { granted ->
-                    preferences.edit().putBoolean("lyrics_consent", granted).apply()
-                },
-                strictOffline = preferences.getBoolean("strict_offline", false),
-                onStrictOfflineChange = { strict ->
-                    preferences.edit().putBoolean("strict_offline", strict).apply()
-                },
-                demoPreview = preferences.getBoolean("memories_demo", false),
-                onDemoPreviewChange = { demo ->
-                    preferences.edit().putBoolean("memories_demo", demo).apply()
-                },
+                state = SettingsState(
+                    section = settingsSection,
+                    palette = palette,
+                    theme = theme,
+                    coverAccent = coverAccent,
+                    blurredBackdrop = blurredBackdrop,
+                    minAudioSeconds = minAudioSeconds,
+                    excludeWhatsApp = excludeWhatsApp,
+                    excludeTelegram = excludeTelegram,
+                    hideWhatsAppVideos = hideWhatsAppVideos,
+                    folderCounts = folderCounts,
+                    hiddenFolders = hiddenFolders,
+                    overriddenFolders = overriddenFolders,
+                    visibleTrackCount = songs.size,
+                    lyricsFolderConfigured = !lyricsTree.isNullOrBlank(),
+                    lyricsStatus = when {
+                        currentEntry == null -> "No track is playing"
+                        lyrics.isEmpty() -> "No synced lyrics yet"
+                        else -> lyricOrigin.label
+                    },
+                    arabicLanguage = arabicLanguage,
+                    lyricsConsent = lyricsConsent,
+                    strictOffline = strictOffline,
+                    demoPreview = demoPreview,
+                    lyricsFetchProgress = lyricsFetchProgress,
+                ),
+                callbacks = SettingsCallbacks(
+                    onBack = {
+                        if (settingsSection != null) settingsSection = null else showSettings = false
+                    },
+                    onNavigate = { section ->
+                        if (section == SettingsSection.Stats) {
+                            showSettings = false
+                            showStats = true
+                        } else settingsSection = section
+                    },
+                    onThemeChange = {
+                        themeName = it.name
+                        preferences.edit().putString("theme", it.name).apply()
+                    },
+                    onBlurredBackdropChange = {
+                        blurredBackdrop = it
+                        preferences.edit().putBoolean("blurred_backdrop", it).apply()
+                    },
+                    onMinAudioSecondsChange = {
+                        minAudioSeconds = it
+                        preferences.edit().putInt("min_audio_seconds", it).apply()
+                    },
+                    onExcludeWhatsAppChange = {
+                        excludeWhatsApp = it
+                        preferences.edit().putBoolean("exclude_whatsapp", it).apply()
+                    },
+                    onExcludeTelegramChange = {
+                        excludeTelegram = it
+                        preferences.edit().putBoolean("exclude_telegram", it).apply()
+                    },
+                    onHideWhatsAppVideosChange = {
+                        hideWhatsAppVideos = it
+                        preferences.edit().putBoolean("hide_whatsapp_videos", it).apply()
+                    },
+                    onFolderVisibilityChange = { folder, visible ->
+                        hiddenFolders = if (visible) hiddenFolders - folder else hiddenFolders + folder
+                        preferences.edit().putStringSet("hidden_folders", hiddenFolders).apply()
+                    },
+                    onDisableWhatsAppFilter = {
+                        excludeWhatsApp = false
+                        preferences.edit().putBoolean("exclude_whatsapp", false).apply()
+                    },
+                    onSetLyricsFolder = { lyricsFolderPicker.launch(null) },
+                    onRescan = { scanGeneration++ },
+                    onLoadLyrics = { lyricsPicker.launch(arrayOf("text/plain", "application/octet-stream")) },
+                    onArabicLanguageChange = {
+                        arabicLanguage = it
+                        preferences.edit().putBoolean("arabic", it).apply()
+                    },
+                    onLyricsConsentChange = { granted ->
+                        lyricsConsent = granted
+                        preferences.edit().putBoolean("lyrics_consent", granted).apply()
+                        if (!granted) lyricsFetchJob?.cancel()
+                    },
+                    onStrictOfflineChange = { strict ->
+                        strictOffline = strict
+                        preferences.edit().putBoolean("strict_offline", strict).apply()
+                        if (strict) lyricsFetchJob?.cancel()
+                    },
+                    onDemoPreviewChange = { demo ->
+                        demoPreview = demo
+                        preferences.edit().putBoolean("memories_demo", demo).apply()
+                    },
+                    onFetchMissingLyrics = ::fetchMissingLyrics,
+                    onCancelLyricsFetch = { lyricsFetchJob?.cancel() },
+                ),
             )
         } else Column(Modifier.fillMaxSize()) {
             AnimatedContent(targetState = fullPlayer, label = "library and player") { playerOpen ->
                 if (playerOpen) {
                     NowPlayingScreen(
-                        entry = currentEntry,
-                        isPlaying = isPlaying,
-                        positionMs = positionMs,
-                        durationMs = durationMs,
-                        audioSessionId = audioSessionId,
-                        theme = theme,
-                        coverAccent = coverAccent,
-                        blurredBackdrop = blurredBackdrop,
-                        queue = activeQueue,
-                        lyrics = lyrics,
-                        onClose = { fullPlayer = false },
-                        onAccent = { coverAccent = it },
-                        onBlurBackdrop = {
-                            blurredBackdrop = it
-                            preferences.edit().putBoolean("blurred_backdrop", it).apply()
-                        },
-                        onTheme = {
-                            themeName = it.name
-                            preferences.edit().putString("theme", it.name).apply()
-                        },
-                        onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
-                        onPrevious = { controller?.seekToPreviousMediaItem() },
-                        onNext = { controller?.seekToNextMediaItem() },
-                        onSeek = { controller?.seekTo(it) },
-                        onShuffle = { controller?.shuffleModeEnabled = !controller!!.shuffleModeEnabled },
-                        onRepeat = { repeatMode ->
-                            controller?.repeatMode = when (repeatMode) {
-                                0 -> Player.REPEAT_MODE_OFF
-                                1 -> Player.REPEAT_MODE_ALL
-                                else -> Player.REPEAT_MODE_ONE
-                            }
-                        },
-                        onSpeed = { speed -> controller?.setPlaybackSpeed(speed) },
-                        onSleep = { minutes ->
-                            sleepAtEnd = minutes == null
-                            sleepMinutes = minutes
-                        },
-                        onQueueJump = { index -> controller?.seekToDefaultPosition(index) },
-                        onQueueReorder = { reordered ->
-                            activeQueue = reordered
-                            val startIndex = controller?.currentMediaItemIndex ?: 0
-                            val items = reordered.map {
-                                MediaItem.Builder().setMediaId(it.id.toString()).setUri(it.uri)
-                                    .setMediaMetadata(MediaMetadata.Builder().setTitle(it.title).setArtist(it.artist).build()).build()
-                            }
-                            if (items.isNotEmpty()) {
-                                controller?.setMediaItems(items, startIndex.coerceIn(0, items.lastIndex), positionMs)
-                            }
-                        },
-                        onLoadLyrics = {
-                            lyricsPicker.launch(arrayOf("text/plain", "application/octet-stream"))
-                        },
-                        lyricOrigin = lyricOrigin,
-                        lyricsFolderConfigured = !lyricsTree.isNullOrBlank(),
-                        onSetLyricsFolder = { lyricsFolderPicker.launch(null) },
-                        isFavorite = currentFavorite,
-                        onFavorite = { favorite ->
-                            currentEntry?.let { entry ->
-                                scope.launch(Dispatchers.IO) {
-                                    playlistRepository.setFavorite(entry, favorite)
-                                    allTrackStats = PulsePlayDatabase.get(context).playlistDao().getAllTrackStats()
+                        state = NowPlayingState(
+                            entry = currentEntry,
+                            isPlaying = isPlaying,
+                            positionMs = positionMs,
+                            durationMs = durationMs,
+                            audioSessionId = audioSessionId,
+                            theme = theme,
+                            coverAccent = coverAccent,
+                            blurredBackdrop = blurredBackdrop,
+                            queue = activeQueue,
+                            isFavorite = currentFavorite,
+                        ),
+                        lyricsState = NowPlayingLyricsState(
+                            lines = lyrics,
+                            origin = lyricOrigin,
+                            folderConfigured = !lyricsTree.isNullOrBlank(),
+                        ),
+                        callbacks = NowPlayingCallbacks(
+                            onClose = { fullPlayer = false },
+                            onAccent = { coverAccent = it },
+                            onBlurBackdrop = {
+                                blurredBackdrop = it
+                                preferences.edit().putBoolean("blurred_backdrop", it).apply()
+                            },
+                            onTheme = {
+                                themeName = it.name
+                                preferences.edit().putString("theme", it.name).apply()
+                            },
+                            onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
+                            onPrevious = { controller?.seekToPreviousMediaItem() },
+                            onNext = { controller?.seekToNextMediaItem() },
+                            onSeek = { controller?.seekTo(it) },
+                            onShuffle = { controller?.shuffleModeEnabled = !controller!!.shuffleModeEnabled },
+                            onRepeat = { repeatMode ->
+                                controller?.repeatMode = when (repeatMode) {
+                                    0 -> Player.REPEAT_MODE_OFF
+                                    1 -> Player.REPEAT_MODE_ALL
+                                    else -> Player.REPEAT_MODE_ONE
                                 }
-                            }
-                            currentFavorite = favorite
-                        },
+                            },
+                            onSpeed = { speed -> controller?.setPlaybackSpeed(speed) },
+                            onSleep = { minutes ->
+                                sleepAtEnd = minutes == null
+                                sleepMinutes = minutes
+                            },
+                            onQueueJump = { index -> controller?.seekToDefaultPosition(index) },
+                            onQueueReorder = { reordered ->
+                                activeQueue = reordered
+                                val startIndex = controller?.currentMediaItemIndex ?: 0
+                                val items = reordered.map {
+                                    MediaItem.Builder().setMediaId(it.id.toString()).setUri(it.uri)
+                                        .setMediaMetadata(MediaMetadata.Builder().setTitle(it.title).setArtist(it.artist).build()).build()
+                                }
+                                if (items.isNotEmpty()) {
+                                    controller?.setMediaItems(items, startIndex.coerceIn(0, items.lastIndex), positionMs)
+                                }
+                            },
+                            onLoadLyrics = {
+                                lyricsPicker.launch(arrayOf("text/plain", "application/octet-stream"))
+                            },
+                            onSetLyricsFolder = { lyricsFolderPicker.launch(null) },
+                            onFavorite = { favorite ->
+                                currentEntry?.let { entry ->
+                                    scope.launch(Dispatchers.IO) {
+                                        playlistRepository.setFavorite(entry, favorite)
+                                        allTrackStats = PulsePlayDatabase.get(context).playlistDao().getAllTrackStats()
+                                    }
+                                }
+                                currentFavorite = favorite
+                            },
+                        ),
                     )
                 } else {
                     Column(Modifier.fillMaxSize()) {

@@ -16,7 +16,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +33,11 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -199,21 +207,35 @@ fun PlaylistScreen(
                 Text(errorMessage, color = Color(0xFFFF9D8F), modifier = Modifier.padding(vertical = 8.dp))
             }
             if (smartPlaylists.isNotEmpty()) {
-                Row(
+                LazyRow(
                     Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
-                    smartPlaylists.take(5).forEach { smart ->
-                        Text(
-                            tx(smart.name),
-                            color = palette.onAccent(),
-                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                                .background(palette.accent).combinedClickable(onClick = { onOpenSmart(smart) })
-                                .padding(horizontal = 8.dp, vertical = 10.dp),
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    items(smartPlaylists.take(5), key = { it.name }) { smart ->
+                        Column(
+                            Modifier.width(176.dp).clip(RoundedCornerShape(16.dp))
+                                .background(Surface).combinedClickable(onClick = { onOpenSmart(smart) })
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                val icon = when (smart.name) {
+                                    "Favorites" -> Icons.Rounded.Favorite
+                                    "Recently Played" -> Icons.Rounded.History
+                                    "Recently Added" -> Icons.Rounded.NewReleases
+                                    "Most Played" -> Icons.Rounded.Whatshot
+                                    else -> Icons.Rounded.AutoAwesome
+                                }
+                                Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                                Text(
+                                    tx(smart.name),
+                                    color = TextPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            Text(songCountLabel(smart.tracks.size), color = TextMuted, fontSize = 11.sp)
+                        }
                     }
                 }
             }

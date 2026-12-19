@@ -27,17 +27,23 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -45,6 +51,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -106,45 +113,92 @@ private val settingsSearchRegistry = listOf(
     SettingsSearchEntry(SettingsSection.Language, listOf("Language & About", "اللغة وحول التطبيق", "language", "about", "english", "arabic", "اللغة", "حول", "العربية", "الإنجليزية")),
 )
 
+data class SettingsState(
+    val section: SettingsSection?,
+    val palette: PulsePalette,
+    val theme: PulseTheme,
+    val coverAccent: Color,
+    val blurredBackdrop: Boolean,
+    val minAudioSeconds: Int,
+    val excludeWhatsApp: Boolean,
+    val excludeTelegram: Boolean,
+    val hideWhatsAppVideos: Boolean,
+    val folderCounts: Map<String, Int>,
+    val hiddenFolders: Set<String>,
+    val overriddenFolders: Set<String>,
+    val visibleTrackCount: Int,
+    val lyricsFolderConfigured: Boolean,
+    val lyricsStatus: String,
+    val arabicLanguage: Boolean,
+    val lyricsConsent: Boolean,
+    val strictOffline: Boolean,
+    val demoPreview: Boolean,
+    val lyricsFetchProgress: Float?,
+)
+
+data class SettingsCallbacks(
+    val onBack: () -> Unit,
+    val onNavigate: (SettingsSection) -> Unit,
+    val onThemeChange: (PulseTheme) -> Unit,
+    val onBlurredBackdropChange: (Boolean) -> Unit,
+    val onMinAudioSecondsChange: (Int) -> Unit,
+    val onExcludeWhatsAppChange: (Boolean) -> Unit,
+    val onExcludeTelegramChange: (Boolean) -> Unit,
+    val onHideWhatsAppVideosChange: (Boolean) -> Unit,
+    val onFolderVisibilityChange: (String, Boolean) -> Unit,
+    val onDisableWhatsAppFilter: () -> Unit,
+    val onSetLyricsFolder: () -> Unit,
+    val onRescan: () -> Unit,
+    val onLoadLyrics: () -> Unit,
+    val onArabicLanguageChange: (Boolean) -> Unit,
+    val onLyricsConsentChange: (Boolean) -> Unit,
+    val onStrictOfflineChange: (Boolean) -> Unit,
+    val onDemoPreviewChange: (Boolean) -> Unit,
+    val onFetchMissingLyrics: () -> Unit,
+    val onCancelLyricsFetch: () -> Unit,
+)
+
 @Composable
 fun SettingsScreen(
-    section: SettingsSection?,
-    onBack: () -> Unit,
-    onNavigate: (SettingsSection) -> Unit,
-    palette: PulsePalette,
-    theme: PulseTheme,
-    coverAccent: Color,
-    onThemeChange: (PulseTheme) -> Unit,
-    blurredBackdrop: Boolean,
-    onBlurredBackdropChange: (Boolean) -> Unit,
-    minAudioSeconds: Int,
-    onMinAudioSecondsChange: (Int) -> Unit,
-    excludeWhatsApp: Boolean,
-    onExcludeWhatsAppChange: (Boolean) -> Unit,
-    excludeTelegram: Boolean,
-    onExcludeTelegramChange: (Boolean) -> Unit,
-    hideWhatsAppVideos: Boolean,
-    onHideWhatsAppVideosChange: (Boolean) -> Unit,
-    folderCounts: Map<String, Int>,
-    hiddenFolders: Set<String>,
-    overriddenFolders: Set<String>,
-    onFolderVisibilityChange: (String, Boolean) -> Unit,
-    onDisableWhatsAppFilter: () -> Unit,
-    visibleTrackCount: Int,
-    lyricsFolderConfigured: Boolean,
-    onSetLyricsFolder: () -> Unit,
-    onRescan: () -> Unit,
-    lyricsStatus: String,
-    onLoadLyrics: () -> Unit,
-    arabicLanguage: Boolean,
-    onArabicLanguageChange: (Boolean) -> Unit,
-    lyricsConsent: Boolean = false,
-    onLyricsConsentChange: (Boolean) -> Unit = {},
-    strictOffline: Boolean = false,
-    onStrictOfflineChange: (Boolean) -> Unit = {},
-    demoPreview: Boolean = false,
-    onDemoPreviewChange: (Boolean) -> Unit = {},
+    state: SettingsState,
+    callbacks: SettingsCallbacks,
 ) {
+    val section = state.section
+    val palette = state.palette
+    val theme = state.theme
+    val coverAccent = state.coverAccent
+    val blurredBackdrop = state.blurredBackdrop
+    val minAudioSeconds = state.minAudioSeconds
+    val excludeWhatsApp = state.excludeWhatsApp
+    val excludeTelegram = state.excludeTelegram
+    val hideWhatsAppVideos = state.hideWhatsAppVideos
+    val folderCounts = state.folderCounts
+    val hiddenFolders = state.hiddenFolders
+    val overriddenFolders = state.overriddenFolders
+    val visibleTrackCount = state.visibleTrackCount
+    val lyricsFolderConfigured = state.lyricsFolderConfigured
+    val lyricsStatus = state.lyricsStatus
+    val arabicLanguage = state.arabicLanguage
+    val lyricsConsent = state.lyricsConsent
+    val strictOffline = state.strictOffline
+    val demoPreview = state.demoPreview
+    val onBack = callbacks.onBack
+    val onNavigate = callbacks.onNavigate
+    val onThemeChange = callbacks.onThemeChange
+    val onBlurredBackdropChange = callbacks.onBlurredBackdropChange
+    val onMinAudioSecondsChange = callbacks.onMinAudioSecondsChange
+    val onExcludeWhatsAppChange = callbacks.onExcludeWhatsAppChange
+    val onExcludeTelegramChange = callbacks.onExcludeTelegramChange
+    val onHideWhatsAppVideosChange = callbacks.onHideWhatsAppVideosChange
+    val onFolderVisibilityChange = callbacks.onFolderVisibilityChange
+    val onDisableWhatsAppFilter = callbacks.onDisableWhatsAppFilter
+    val onSetLyricsFolder = callbacks.onSetLyricsFolder
+    val onRescan = callbacks.onRescan
+    val onLoadLyrics = callbacks.onLoadLyrics
+    val onArabicLanguageChange = callbacks.onArabicLanguageChange
+    val onLyricsConsentChange = callbacks.onLyricsConsentChange
+    val onStrictOfflineChange = callbacks.onStrictOfflineChange
+    val onDemoPreviewChange = callbacks.onDemoPreviewChange
     var search by remember { mutableStateOf("") }
     var showOverrideDialog by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -228,20 +282,6 @@ fun SettingsScreen(
             when (section) {
                 SettingsSection.Appearance -> {
                     Text(tx("Choose a theme to preview"), color = TextMuted, fontSize = 13.sp)
-                    PulseTheme.entries.toList().chunked(2).forEach { pair ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            pair.forEach { option ->
-                                ThemeOptionCard(
-                                    option = option,
-                                    optionPalette = pulsePalette(option, if (option == PulseTheme.CoverGlow) coverAccent else null),
-                                    selected = option == theme,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { onThemeChange(option) },
-                                )
-                            }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
-                        }
-                    }
                     SettingsToggleRow(
                         label = tx("Cover Glow"),
                         subtitle = tx("Use artwork colors dynamically"),
@@ -257,6 +297,19 @@ fun SettingsScreen(
                         accent = palette.accent,
                         onCheckedChange = onBlurredBackdropChange,
                     )
+                    PulseTheme.entries.toList().chunked(2).forEach { pair ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            pair.forEach { option ->
+                                ThemeOptionCard(
+                                    option = option,
+                                    optionPalette = pulsePalette(option, if (option == PulseTheme.CoverGlow) coverAccent else null),
+                                    selected = option == theme,
+                                    modifier = Modifier.weight(if (pair.size == 1) 2f else 1f),
+                                    onClick = { onThemeChange(option) },
+                                )
+                            }
+                        }
+                    }
                 }
                 SettingsSection.Library -> {
                     Text(tx("Minimum audio duration"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
@@ -331,10 +384,13 @@ fun SettingsScreen(
                                     }
                                 }
                                 Switch(
-                                    checked = folder !in hiddenFolders,
+                                    checked = false,
                                     onCheckedChange = null,
                                     enabled = false,
-                                    colors = SwitchDefaults.colors(disabledCheckedThumbColor = palette.accent),
+                                    colors = SwitchDefaults.colors(
+                                        disabledUncheckedThumbColor = TextMuted,
+                                        disabledUncheckedTrackColor = Elevated,
+                                    ),
                                 )
                             }
                         } else {
@@ -347,7 +403,7 @@ fun SettingsScreen(
                         }
                     }
                     OutlinedButton(onClick = onRescan, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Rounded.LibraryMusic, contentDescription = null)
+                        Icon(Icons.Rounded.Refresh, contentDescription = null)
                         Spacer(Modifier.size(8.dp))
                         Text(tx("Rescan Library"))
                     }
@@ -355,8 +411,8 @@ fun SettingsScreen(
                 SettingsSection.Lyrics -> {
                     SettingsToggleRow(
                         label = tx("Auto-fetch synced lyrics"),
-                        subtitle = tx("Sends title, artist, album and duration to LRCLIB only with consent."),
-                        checked = lyricsConsent,
+                        subtitle = tx(if (strictOffline) "Disabled by Strict Offline Mode" else "Sends title, artist, album and duration to LRCLIB only with consent."),
+                        checked = lyricsConsent && !strictOffline,
                         accent = palette.accent,
                         onCheckedChange = onLyricsConsentChange,
                     )
@@ -365,8 +421,38 @@ fun SettingsScreen(
                         subtitle = tx("Guarantees zero network requests."),
                         checked = strictOffline,
                         accent = palette.accent,
-                        onCheckedChange = onStrictOfflineChange,
+                        onCheckedChange = callbacks.onStrictOfflineChange,
                     )
+                    if (state.lyricsFetchProgress != null) {
+                        ActionRow(
+                            title = tx("Fetching missing lyrics"),
+                            subtitle = "${(state.lyricsFetchProgress * 100).toInt()}% · ${tx("Tap to cancel")}",
+                            icon = Icons.Rounded.Sync,
+                            palette = palette,
+                            onClick = callbacks.onCancelLyricsFetch,
+                        )
+                        LinearProgressIndicator(
+                            progress = { state.lyricsFetchProgress.coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = palette.accent,
+                            trackColor = palette.elevated,
+                        )
+                    } else {
+                        ActionRow(
+                            title = tx("Fetch missing lyrics for library"),
+                            subtitle = tx(
+                                when {
+                                    strictOffline -> "Disabled by Strict Offline Mode"
+                                    !lyricsConsent -> "Enable Auto-fetch synced lyrics to continue."
+                                    else -> "Fetch missing synced lyrics one track at a time."
+                                },
+                            ),
+                            icon = Icons.Rounded.CloudDownload,
+                            palette = palette,
+                            enabled = !strictOffline && lyricsConsent,
+                            onClick = callbacks.onFetchMissingLyrics,
+                        )
+                    }
                     ActionRow(
                         title = tx("Lyrics via LRCLIB (community database)"),
                         subtitle = "lrclib.net",
@@ -379,7 +465,7 @@ fun SettingsScreen(
                     ActionRow(
                         title = tx(if (lyricsFolderConfigured) "Lyrics folder ready" else "Set Lyrics Folder"),
                         subtitle = if (lyricsFolderConfigured) tx("Folder selected") else tx("Choose a folder for local lyrics files."),
-                        icon = Icons.Rounded.Folder,
+                        icon = Icons.Rounded.FolderOpen,
                         palette = palette,
                         onClick = onSetLyricsFolder,
                     )
@@ -387,7 +473,7 @@ fun SettingsScreen(
                     ActionRow(
                         title = tx("Load LRC for current track"),
                         subtitle = tx(lyricsStatus),
-                        icon = Icons.Rounded.LibraryMusic,
+                        icon = Icons.Rounded.Description,
                         palette = palette,
                         onClick = onLoadLyrics,
                     )
@@ -441,7 +527,7 @@ private fun SettingsGroupRow(
     val icon = when (section) {
         SettingsSection.Appearance -> Icons.Rounded.Palette
         SettingsSection.Library -> Icons.Rounded.Folder
-        SettingsSection.Lyrics -> Icons.Rounded.Settings
+        SettingsSection.Lyrics -> Icons.Rounded.MusicNote
         SettingsSection.Playback -> Icons.Rounded.Equalizer
         SettingsSection.Video -> Icons.Rounded.Movie
         SettingsSection.Stats -> Icons.AutoMirrored.Rounded.ShowChart
@@ -482,8 +568,8 @@ private fun sectionStatus(
     SettingsSection.Library -> "${tx("Visible tracks")}: ${ltrIsolate("$visibleTrackCount")}"
     SettingsSection.Lyrics -> tx(if (lyricsFolderConfigured) "Lyrics folder ready" else "No lyrics folder")
     SettingsSection.Playback -> tx("Audio player")
-    SettingsSection.Video -> tx("Video")
-    SettingsSection.Stats -> tx("Stats and listening memories are coming soon.")
+    SettingsSection.Video -> tx("PiP, gestures & orientation")
+    SettingsSection.Stats -> tx("On-device stats & story recaps")
     SettingsSection.Backup -> tx("Tracks stay on this device")
     SettingsSection.Language -> tx(if (arabicLanguage) "العربية" else "English")
 }
@@ -508,7 +594,9 @@ private fun ThemeOptionCard(
             Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(25.dp).clip(CircleShape).background(optionPalette.accent), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Check, contentDescription = null, tint = optionPalette.onAccent(), modifier = Modifier.size(15.dp))
+                    if (selected) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = optionPalette.onAccent(), modifier = Modifier.size(15.dp))
+                    }
                 }
                 Spacer(Modifier.size(9.dp))
                 Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(foreground.copy(alpha = 0.2f))) {
@@ -516,7 +604,6 @@ private fun ThemeOptionCard(
                 }
             }
         }
-        if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = optionPalette.accent, modifier = Modifier.align(Alignment.TopEnd).size(18.dp))
     }
 }
 
@@ -586,18 +673,20 @@ private fun ActionRow(
     subtitle: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     palette: PulsePalette,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val alpha = if (enabled) 1f else 0.55f
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Surface)
-            .clickable(onClick = onClick).padding(14.dp),
+            .clickable(enabled = enabled, onClick = onClick).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = palette.accent)
+        Icon(icon, contentDescription = null, tint = palette.accent.copy(alpha = alpha))
         Column(Modifier.weight(1f)) {
-            Text(title, color = TextPrimary, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = TextMuted, fontSize = 12.sp)
+            Text(title, color = palette.textPrimary.copy(alpha = alpha), fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = palette.textMuted.copy(alpha = alpha), fontSize = 12.sp)
         }
         Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = TextMuted)
     }

@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -28,7 +29,8 @@ object PlaybackAudioSession {
 
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var tickerJob: Job? = null
     private var listenedMs = 0L
     private var sessionStartedAt = 0L
@@ -125,7 +127,7 @@ class PlaybackService : MediaSessionService() {
             counted = counted,
             skipped = skipped,
         )
-        scope.launch {
+        ioScope.launch {
             val database = PulsePlayDatabase.get(applicationContext)
             val dao = database.playlistDao()
             database.withTransaction {
@@ -157,6 +159,7 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         flushSession()
         tickerJob?.cancel()
+        scope.cancel()
         mediaSession?.run {
             player.release()
             release()

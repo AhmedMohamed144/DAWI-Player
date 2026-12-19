@@ -15,11 +15,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
@@ -46,6 +53,7 @@ fun StatsScreen(
     palette: PulsePalette,
     onBack: () -> Unit,
     onMemories: () -> Unit,
+    onDemoPreview: () -> Unit,
 ) {
     var period by remember { mutableStateOf("30d") }
     val now = remember(period) {
@@ -68,7 +76,6 @@ fun StatsScreen(
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tx("Back"), tint = palette.textPrimary) }
             Text(tx("Stats & Memories"), color = palette.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text(tx("Memories"), color = palette.accent, modifier = Modifier.clickable(onClick = onMemories).padding(8.dp))
         }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp),
@@ -84,19 +91,66 @@ fun StatsScreen(
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("${snapshot.totalListenedMs / 60000} ${tx("minutes")}", color = palette.textPrimary, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
-            Text("${snapshot.countedPlays} ${tx("track")}", color = palette.textMuted)
-            Text(tx("Listening heatmap"), color = palette.textPrimary, fontWeight = FontWeight.Bold)
-            Canvas(Modifier.fillMaxWidth().height(180.dp)) {
-                val cellW = size.width / 24f
-                val cellH = size.height / 7f
-                val max = snapshot.heatmap.maxOfOrNull { it.count } ?: 1
-                snapshot.heatmap.forEach { cell ->
-                    val x = cell.hourOfDay * cellW
-                    val y = (cell.dayOfWeek - 1).coerceIn(0, 6) * cellH
-                    val alpha = (cell.count.toFloat() / max).coerceIn(0.12f, 1f)
-                    drawRect(palette.accent.copy(alpha = alpha), Offset(x, y), Size(cellW - 2f, cellH - 2f))
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                    .background(palette.surface).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(tx("Listening memories"), color = palette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(tx("Open your listening story or preview the cards now."), color = palette.textMuted, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = onMemories,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.accent,
+                            contentColor = palette.onAccent(),
+                        ),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.size(5.dp))
+                        Text(tx("Open Memories"))
+                    }
+                    OutlinedButton(onClick = onDemoPreview, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = palette.accent)
+                        Spacer(Modifier.size(5.dp))
+                        Text(tx("Demo Preview"), color = palette.accent)
+                    }
                 }
+            }
+            Text("${snapshot.totalListenedMs / 60000} ${tx("minutes")}", color = palette.textPrimary, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+            Text(trackCountLabel(snapshot.countedPlays), color = palette.textMuted)
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(palette.surface).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(tx("Listening heatmap"), color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                val hasActivity = snapshot.heatmap.any { it.count > 0 }
+                Canvas(Modifier.fillMaxWidth().height(180.dp)) {
+                    val cellW = size.width / 24f
+                    val cellH = size.height / 7f
+                    val max = snapshot.heatmap.maxOfOrNull { it.count }?.coerceAtLeast(1) ?: 1
+                    if (hasActivity) {
+                        snapshot.heatmap.forEach { cell ->
+                            val x = cell.hourOfDay * cellW
+                            val y = (cell.dayOfWeek - 1).coerceIn(0, 6) * cellH
+                            val alpha = (cell.count.toFloat() / max).coerceIn(0.12f, 1f)
+                            drawRect(palette.accent.copy(alpha = alpha), Offset(x, y), Size(cellW - 2f, cellH - 2f))
+                        }
+                    } else {
+                        for (day in 0 until 7) {
+                            for (hour in 0 until 24) {
+                                drawRect(
+                                    color = palette.textMuted.copy(alpha = 0.22f),
+                                    topLeft = Offset(hour * cellW, day * cellH),
+                                    size = Size(cellW - 2f, cellH - 2f),
+                                    style = Stroke(width = 1.dp.toPx()),
+                                )
+                            }
+                        }
+                    }
+                }
+                if (!hasActivity) Text(tx("Keep listening to fill your heatmap."), color = palette.textMuted, fontSize = 12.sp)
             }
             RowSection(tx("Top Songs"), snapshot.topSongs.map { it.label to it.count }, palette)
             RowSection(tx("Top Artists"), snapshot.topArtists.map { it.label to it.count }, palette)
@@ -106,17 +160,21 @@ fun StatsScreen(
     }
 }
 
-private typealias HeatCount = com.pulseplay.data.HeatCell
-
 @Composable
 private fun RowSection(title: String, rows: List<Pair<String, Int>>, palette: PulsePalette) {
-    Column {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(palette.surface).padding(14.dp),
+    ) {
         Text(title, color = palette.textPrimary, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
-        rows.take(10).forEach { (label, count) ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                Text(label, color = palette.textMuted, modifier = Modifier.weight(1f))
-                Text(count.toString(), color = palette.textPrimary)
+        if (rows.isEmpty()) {
+            Text(tx("Keep listening to see your listening insights."), color = palette.textMuted, fontSize = 12.sp)
+        } else {
+            rows.take(10).forEach { (label, count) ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Text(label, color = palette.textMuted, modifier = Modifier.weight(1f))
+                    Text(count.toString(), color = palette.textPrimary)
+                }
             }
         }
     }
