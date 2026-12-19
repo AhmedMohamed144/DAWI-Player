@@ -95,3 +95,14 @@
 - `.\gradlew.bat --no-daemon :app:clean assembleDebug testDebugUnitTest`: **BUILD SUCCESSFUL**.
 - Merged manifest permissions match baseline plus `INTERNET`; `RECORD_AUDIO` and `SYSTEM_ALERT_WINDOW` are absent. `ACCESS_NETWORK_STATE` remains dependency-provided by Media3.
 - APK: `app\build\outputs\apk\debug\app-debug.apk`, 20,998,486 bytes.
+
+## 2026-12-19 - DAWI rebrand and appearance
+
+- Rebranded the app label, in-app copy, privacy text, and share watermark to DAWI; changed `applicationId` to `com.dawi.player` while preserving `namespace = com.pulseplay` and KAPT.
+- Recreated the mint/lavender DAWI emblem from the provided default-mark reference; used the supplied 30-palette grid to create the 30 launcher vectors and palette entries. DAWI Midnight is the default.
+- Added 30 launcher aliases and the Appearance icon picker. The exact initially enabled alias class is `com.pulseplay.IconDawi11` (R2C5, DAWI Midnight); the other 29 are disabled. Runtime icon switching uses `BuildConfig.APPLICATION_ID`.
+- Added the interactive companion mark, optional first-launch name/theme prompt and localized greetings, developer/privacy details, and local JPEG backdrop picker with bounded resize, blur, and dim controls.
+- Kept composables at no more than eight parameters by grouping screen data and callbacks into immutable objects; retained the existing DB schema and permissions.
+- Verification: `.\gradlew.bat --no-daemon :app:clean assembleDebug testDebugUnitTest` **BUILD SUCCESSFUL**; all 22 unit tests pass.
+- Merged manifest audit: 30 launcher aliases, exactly one enabled; `INTERNET` present; `RECORD_AUDIO` and `SYSTEM_ALERT_WINDOW` absent. `ACCESS_NETWORK_STATE` and the dynamic-receiver protection permission remain dependency-generated.
+- APK: `app\build\outputs\apk\debug\app-debug.apk`, **21,090,594 bytes**, package `com.dawi.player`.

@@ -78,7 +78,8 @@ fun StatsScreen(
             Text(tx("Stats & Memories"), color = palette.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         }
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp),
+            Modifier.fillMaxWidth().background(palette.background)
+                .horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             listOf("7d", "30d", "365d", "All").forEach { option ->

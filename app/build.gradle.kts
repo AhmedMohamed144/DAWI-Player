@@ -10,7 +10,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.pulseplay"
+        applicationId = "com.dawi.player"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
@@ -25,6 +25,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {

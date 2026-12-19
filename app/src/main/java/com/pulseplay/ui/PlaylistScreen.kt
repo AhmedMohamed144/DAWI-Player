@@ -84,29 +84,72 @@ data class PlaylistSummary(val trackCount: Int, val totalDurationMs: Long)
 
 data class SmartPlaylist(val name: String, val tracks: List<MediaEntry>)
 
+data class PlaylistScreenState(
+    val modifier: Modifier,
+    val playlists: List<PlaylistEntity>,
+    val previews: Map<Long, MediaEntry>,
+    val summaries: Map<Long, PlaylistSummary>,
+    val selectedPlaylist: PlaylistEntity?,
+    val tracks: List<PlaylistTrackEntity>,
+    val errorMessage: String?,
+    val palette: PulsePalette,
+    val smartPlaylists: List<SmartPlaylist>,
+)
+
+data class PlaylistScreenCallbacks(
+    val onCreate: (String) -> Unit,
+    val onOpen: (PlaylistEntity) -> Unit,
+    val onBack: () -> Unit,
+    val onDelete: (PlaylistEntity) -> Unit,
+    val onAddSongs: (Long) -> Unit,
+    val onPlay: (List<MediaEntry>, Int) -> Unit,
+    val onMove: (List<PlaylistTrackEntity>) -> Unit,
+    val onPlayNext: (MediaEntry) -> Unit,
+    val onAddTrack: (MediaEntry) -> Unit,
+    val onRemoveTrack: (PlaylistTrackEntity) -> Unit,
+    val onOpenSmart: (SmartPlaylist) -> Unit,
+)
+
+private data class PlaylistTrackRowState(
+    val track: PlaylistTrackEntity,
+    val index: Int,
+    val accent: Color,
+)
+
+private data class PlaylistTrackRowCallbacks(
+    val onClick: () -> Unit,
+    val onMove: (Int) -> Unit,
+    val onInfo: (PlaylistTrackEntity) -> Unit,
+    val onPlayNext: (MediaEntry) -> Unit,
+    val onAddTrack: (MediaEntry) -> Unit,
+    val onRemove: (PlaylistTrackEntity) -> Unit,
+)
+
 @Composable
 fun PlaylistScreen(
-    modifier: Modifier = Modifier,
-    playlists: List<PlaylistEntity>,
-    previews: Map<Long, MediaEntry> = emptyMap(),
-    summaries: Map<Long, PlaylistSummary> = emptyMap(),
-    selectedPlaylist: PlaylistEntity?,
-    tracks: List<PlaylistTrackEntity>,
-    errorMessage: String?,
-    onCreate: (String) -> Unit,
-    onOpen: (PlaylistEntity) -> Unit,
-    onBack: () -> Unit,
-    onDelete: (PlaylistEntity) -> Unit,
-    onAddSongs: (Long) -> Unit,
-    onPlay: (List<MediaEntry>, Int) -> Unit,
-    onMove: (List<PlaylistTrackEntity>) -> Unit,
-    onPlayNext: (MediaEntry) -> Unit,
-    onAddTrack: (MediaEntry) -> Unit,
-    onRemoveTrack: (PlaylistTrackEntity) -> Unit,
-    palette: PulsePalette = pulsePalette(PulseTheme.CoverGlow),
-    smartPlaylists: List<SmartPlaylist> = emptyList(),
-    onOpenSmart: (SmartPlaylist) -> Unit = {},
+    state: PlaylistScreenState,
+    callbacks: PlaylistScreenCallbacks,
 ) {
+    val modifier = state.modifier
+    val playlists = state.playlists
+    val previews = state.previews
+    val summaries = state.summaries
+    val selectedPlaylist = state.selectedPlaylist
+    val tracks = state.tracks
+    val errorMessage = state.errorMessage
+    val palette = state.palette
+    val smartPlaylists = state.smartPlaylists
+    val onCreate = callbacks.onCreate
+    val onOpen = callbacks.onOpen
+    val onBack = callbacks.onBack
+    val onDelete = callbacks.onDelete
+    val onAddSongs = callbacks.onAddSongs
+    val onPlay = callbacks.onPlay
+    val onMove = callbacks.onMove
+    val onPlayNext = callbacks.onPlayNext
+    val onAddTrack = callbacks.onAddTrack
+    val onRemoveTrack = callbacks.onRemoveTrack
+    val onOpenSmart = callbacks.onOpenSmart
     var showCreateDialog by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<PlaylistEntity?>(null) }
@@ -350,34 +393,34 @@ fun PlaylistScreen(
                 ) {
                     itemsIndexed(tracks, key = { _, track -> track.mediaId }) { index, track ->
                         PlaylistTrackRow(
-                            track = track,
-                            index = index,
-                            onClick = {
-                                val queue = tracks.map {
-                                    MediaEntry(
-                                        id = it.mediaId,
-                                        uri = android.net.Uri.parse(it.uri),
-                                        title = it.title,
-                                        artist = it.artist,
-                                        album = selectedPlaylist.name,
-                                        durationMs = it.durationMs,
-                                    )
-                                }
-                                onPlay(queue, index)
-                            },
-                            onMove = { delta ->
-                                val target = (index + delta).coerceIn(0, tracks.lastIndex)
-                                if (target != index) {
-                                    onMove(tracks.toMutableList().apply {
-                                        add(target, removeAt(index))
-                                    })
-                                }
-                            },
-                            onInfo = { infoTrack = it },
-                            onPlayNext = { onPlayNext(it) },
-                            onAddTrack = { onAddTrack(it) },
-                            onRemove = { pendingRemove = it },
-                            accent = palette.accent,
+                            state = PlaylistTrackRowState(track, index, palette.accent),
+                            callbacks = PlaylistTrackRowCallbacks(
+                                onClick = {
+                                    val queue = tracks.map {
+                                        MediaEntry(
+                                            id = it.mediaId,
+                                            uri = android.net.Uri.parse(it.uri),
+                                            title = it.title,
+                                            artist = it.artist,
+                                            album = selectedPlaylist.name,
+                                            durationMs = it.durationMs,
+                                        )
+                                    }
+                                    onPlay(queue, index)
+                                },
+                                onMove = { delta ->
+                                    val target = (index + delta).coerceIn(0, tracks.lastIndex)
+                                    if (target != index) {
+                                        onMove(tracks.toMutableList().apply {
+                                            add(target, removeAt(index))
+                                        })
+                                    }
+                                },
+                                onInfo = { infoTrack = it },
+                                onPlayNext = { onPlayNext(it) },
+                                onAddTrack = { onAddTrack(it) },
+                                onRemove = { pendingRemove = it },
+                            ),
                         )
                     }
                 }
@@ -490,16 +533,18 @@ private fun PlaylistHero(
 
 @Composable
 private fun PlaylistTrackRow(
-    track: PlaylistTrackEntity,
-    index: Int,
-    onClick: () -> Unit,
-    onMove: (Int) -> Unit,
-    onInfo: (PlaylistTrackEntity) -> Unit,
-    onPlayNext: (MediaEntry) -> Unit,
-    onAddTrack: (MediaEntry) -> Unit,
-    onRemove: (PlaylistTrackEntity) -> Unit,
-    accent: Color,
+    state: PlaylistTrackRowState,
+    callbacks: PlaylistTrackRowCallbacks,
 ) {
+    val track = state.track
+    val index = state.index
+    val accent = state.accent
+    val onClick = callbacks.onClick
+    val onMove = callbacks.onMove
+    val onInfo = callbacks.onInfo
+    val onPlayNext = callbacks.onPlayNext
+    val onAddTrack = callbacks.onAddTrack
+    val onRemove = callbacks.onRemove
     val entry = remember(track) {
         MediaEntry(
             id = track.mediaId,

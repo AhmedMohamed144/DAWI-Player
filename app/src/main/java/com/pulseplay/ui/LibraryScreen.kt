@@ -91,17 +91,29 @@ enum class LibraryTab(val label: String) {
     Videos("Videos"),
 }
 
+data class LibraryHeaderState(
+    val searchOpen: Boolean,
+    val query: String,
+    val isPlaying: Boolean,
+    val firstName: String,
+    val arabic: Boolean,
+    val palette: PulsePalette,
+)
+
+data class LibraryHeaderCallbacks(
+    val onSearchToggle: () -> Unit,
+    val onQueryChange: (String) -> Unit,
+    val onSettings: () -> Unit,
+    val onStats: () -> Unit,
+)
+
 @Composable
 fun LibraryHeader(
-    searchOpen: Boolean,
-    query: String,
-    onSearchToggle: () -> Unit,
-    onQueryChange: (String) -> Unit,
-    onSettings: () -> Unit,
-    onStats: () -> Unit = {},
-    accent: Color = Color(0xFFE15A45),
-    secondaryAccent: Color = Color(0xFFFFB15A),
+    state: LibraryHeaderState,
+    callbacks: LibraryHeaderCallbacks,
 ) {
+    val searchOpen = state.searchOpen
+    val query = state.query
     Row(
         modifier = Modifier.fillMaxWidth().height(68.dp).padding(horizontal = 22.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -110,7 +122,7 @@ fun LibraryHeader(
         if (searchOpen) {
             androidx.compose.foundation.text.BasicTextField(
                 value = query,
-                onValueChange = onQueryChange,
+                onValueChange = callbacks.onQueryChange,
                 singleLine = true,
                 textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary, fontSize = 18.sp),
                 modifier = Modifier.weight(1f),
@@ -123,34 +135,35 @@ fun LibraryHeader(
             )
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                BrandMark(accent, secondaryAccent)
+                DawiCompanionLogo(isPlaying = state.isPlaying)
                 Spacer(Modifier.size(11.dp))
                 Column {
                     Text(
-                        "PulsePlay",
+                        "DAWI",
                         color = TextPrimary,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-0.6).sp,
                     )
                     Text(
-                        tx("YOUR SOUND. YOUR SPACE."),
+                        greetingSubtitle(state.firstName, state.arabic),
                         color = TextMuted,
-                        fontSize = 8.sp,
-                        letterSpacing = 1.6.sp,
+                        fontSize = 9.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.IconButton(onClick = onSearchToggle) {
+            androidx.compose.material3.IconButton(onClick = callbacks.onSearchToggle) {
                 Icon(Icons.Rounded.Search, contentDescription = tx("Search"), tint = TextPrimary)
             }
             if (!searchOpen) {
-                androidx.compose.material3.IconButton(onClick = onStats) {
+                androidx.compose.material3.IconButton(onClick = callbacks.onStats) {
                     Icon(Icons.AutoMirrored.Rounded.ShowChart, contentDescription = tx("Stats & Memories"), tint = TextMuted)
                 }
-                androidx.compose.material3.IconButton(onClick = onSettings) {
+                androidx.compose.material3.IconButton(onClick = callbacks.onSettings) {
                     Icon(Icons.Rounded.Settings, contentDescription = tx("Settings"), tint = TextMuted)
                 }
             }
@@ -188,23 +201,61 @@ fun LibraryTabs(
     }
 }
 
+data class LibraryScreenState(
+    val tab: LibraryTab,
+    val songs: List<MediaEntry>,
+    val videos: List<MediaEntry>,
+    val query: String,
+    val hasPermission: Boolean,
+    val errorMessage: String?,
+    val targetPlaylistId: Long?,
+    val palette: PulsePalette,
+)
+
+data class LibraryScreenCallbacks(
+    val onRequestPermission: () -> Unit,
+    val onPlay: (List<MediaEntry>, Int) -> Unit,
+    val onPlayNext: (MediaEntry) -> Unit,
+    val onVideo: (MediaEntry) -> Unit,
+    val onAddToPlaylist: (List<MediaEntry>) -> Unit,
+)
+
+private data class MediaRowState(
+    val entry: MediaEntry,
+    val title: String,
+    val subtitle: String?,
+    val inlineDuration: String?,
+    val palette: PulsePalette,
+    val selected: Boolean,
+)
+
+private data class MediaRowCallbacks(
+    val onPlayNext: () -> Unit,
+    val onAddToPlaylist: () -> Unit,
+    val onInfo: () -> Unit,
+    val onClick: () -> Unit,
+    val onLongClick: () -> Unit,
+)
+
 @Composable
 fun LibraryScreen(
+    state: LibraryScreenState,
+    callbacks: LibraryScreenCallbacks,
     modifier: Modifier = Modifier,
-    tab: LibraryTab,
-    songs: List<MediaEntry>,
-    videos: List<MediaEntry>,
-    query: String,
-    hasPermission: Boolean,
-    errorMessage: String?,
-    targetPlaylistId: Long?,
-    onRequestPermission: () -> Unit,
-    onPlay: (List<MediaEntry>, Int) -> Unit,
-    onPlayNext: (MediaEntry) -> Unit,
-    onVideo: (MediaEntry) -> Unit,
-    onAddToPlaylist: (List<MediaEntry>) -> Unit,
-    palette: PulsePalette = pulsePalette(PulseTheme.CoverGlow),
 ) {
+    val tab = state.tab
+    val songs = state.songs
+    val videos = state.videos
+    val query = state.query
+    val hasPermission = state.hasPermission
+    val errorMessage = state.errorMessage
+    val targetPlaylistId = state.targetPlaylistId
+    val palette = state.palette
+    val onRequestPermission = callbacks.onRequestPermission
+    val onPlay = callbacks.onPlay
+    val onPlayNext = callbacks.onPlayNext
+    val onVideo = callbacks.onVideo
+    val onAddToPlaylist = callbacks.onAddToPlaylist
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var selectedCollection by remember(tab) { mutableStateOf<String?>(null) }
     var sortBy by remember { mutableStateOf("Title") }
@@ -273,7 +324,7 @@ fun LibraryScreen(
         tab == LibraryTab.Playlists -> PlaylistLanding(modifier, palette)
         !hasPermission -> EmptyLibrary(
             title = tx("Your sound, right here"),
-            message = tx("PulsePlay only reads media stored on this device."),
+            message = tx("DAWI only reads media stored on this device."),
             button = tx("Browse local media"),
             errorMessage = errorMessage,
             onAction = onRequestPermission,
@@ -511,29 +562,33 @@ fun LibraryScreen(
                                 else -> entry.displayArtist(tx("Unknown artist"))
                             }
                             MediaRow(
-                                entry = entry,
-                                title = if (tab == LibraryTab.Folders) {
-                                    entry.libraryFolder().let { if (it == "Unknown folder") tx(it) else it }
-                                } else entry.displayTitle(tx("Untitled media")),
-                                subtitle = groupedSubtitle,
-                                inlineDuration = if (tab == LibraryTab.Songs || selectedCollection != null) entry.durationLabel else null,
-                                palette = palette,
-                                selected = entry.id in selectedIds,
-                                onPlayNext = { onPlayNext(entry) },
-                                onAddToPlaylist = { onAddToPlaylist(listOf(entry)) },
-                                onInfo = { infoEntry = entry },
-                                onClick = {
-                                    if (selection || targetPlaylistId != null) {
-                                        selectedIds = selectedIds.toggle(entry.id)
-                                    } else if (tab == LibraryTab.Videos) {
-                                        onVideo(entry)
-                                    } else if (tab == LibraryTab.Folders) {
-                                        onPlay(songs.filter { it.libraryFolder() == entry.libraryFolder() }, 0)
-                                    } else {
-                                        onPlay(displayedSongs, index)
-                                    }
-                                },
-                                onLongClick = { selectedIds = selectedIds + entry.id },
+                                state = MediaRowState(
+                                    entry = entry,
+                                    title = if (tab == LibraryTab.Folders) {
+                                        entry.libraryFolder().let { if (it == "Unknown folder") tx(it) else it }
+                                    } else entry.displayTitle(tx("Untitled media")),
+                                    subtitle = groupedSubtitle,
+                                    inlineDuration = if (tab == LibraryTab.Songs || selectedCollection != null) entry.durationLabel else null,
+                                    palette = palette,
+                                    selected = entry.id in selectedIds,
+                                ),
+                                callbacks = MediaRowCallbacks(
+                                    onPlayNext = { onPlayNext(entry) },
+                                    onAddToPlaylist = { onAddToPlaylist(listOf(entry)) },
+                                    onInfo = { infoEntry = entry },
+                                    onClick = {
+                                        if (selection || targetPlaylistId != null) {
+                                            selectedIds = selectedIds.toggle(entry.id)
+                                        } else if (tab == LibraryTab.Videos) {
+                                            onVideo(entry)
+                                        } else if (tab == LibraryTab.Folders) {
+                                            onPlay(songs.filter { it.libraryFolder() == entry.libraryFolder() }, 0)
+                                        } else {
+                                            onPlay(displayedSongs, index)
+                                        }
+                                    },
+                                    onLongClick = { selectedIds = selectedIds + entry.id },
+                                ),
                             )
                         }
                     }
@@ -615,18 +670,20 @@ private fun PlaylistLanding(modifier: Modifier = Modifier, palette: PulsePalette
 
 @Composable
 private fun MediaRow(
-    entry: MediaEntry,
-    title: String,
-    subtitle: String?,
-    inlineDuration: String? = null,
-    palette: PulsePalette,
-    selected: Boolean,
-    onPlayNext: () -> Unit,
-    onAddToPlaylist: () -> Unit,
-    onInfo: () -> Unit,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    state: MediaRowState,
+    callbacks: MediaRowCallbacks,
 ) {
+    val entry = state.entry
+    val title = state.title
+    val subtitle = state.subtitle
+    val inlineDuration = state.inlineDuration
+    val palette = state.palette
+    val selected = state.selected
+    val onPlayNext = callbacks.onPlayNext
+    val onAddToPlaylist = callbacks.onAddToPlaylist
+    val onInfo = callbacks.onInfo
+    val onClick = callbacks.onClick
+    val onLongClick = callbacks.onLongClick
     Row(
         modifier = Modifier
             .fillMaxWidth()

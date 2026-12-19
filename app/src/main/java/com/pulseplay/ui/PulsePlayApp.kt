@@ -6,6 +6,7 @@ import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -17,6 +18,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,6 +71,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -76,6 +79,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -124,6 +130,7 @@ import com.pulseplay.ui.theme.TextMuted
 import com.pulseplay.ui.theme.TextPrimary
 import com.pulseplay.ui.theme.PulseTheme
 import com.pulseplay.ui.theme.pulsePalette
+import com.pulseplay.ui.theme.readableOn
 import com.pulseplay.ui.theme.ThemePreviewCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -157,11 +164,18 @@ fun PulsePlayApp() {
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var playlistName by remember { mutableStateOf("") }
     var playlistError by remember { mutableStateOf<String?>(null) }
+    var onboardingComplete by remember { mutableStateOf(preferences.getBoolean("onboarding_complete", false)) }
+    var firstName by remember { mutableStateOf(preferences.getString("first_name", "").orEmpty()) }
+    var selectedAppIcon by remember { mutableIntStateOf(preferences.getInt("app_icon_index", 11)) }
+    var syncIconWithTheme by remember { mutableStateOf(preferences.getBoolean("sync_icon_theme", false)) }
+    var backdropGeneration by remember { mutableIntStateOf(0) }
+    var backdropBlur by remember { mutableIntStateOf(preferences.getInt("backdrop_blur", 14).coerceIn(0, 25)) }
+    var backdropDim by remember { mutableIntStateOf(preferences.getInt("backdrop_dim", 55).coerceIn(20, 85)) }
     var themeName by remember {
-        mutableStateOf(preferences.getString("theme", PulseTheme.CoverGlow.name) ?: PulseTheme.CoverGlow.name)
+        mutableStateOf(preferences.getString("theme", PulseTheme.DawiMidnight.name) ?: PulseTheme.DawiMidnight.name)
     }
     val theme = remember(themeName) {
-        PulseTheme.entries.firstOrNull { it.name == themeName } ?: PulseTheme.CoverGlow
+        PulseTheme.entries.firstOrNull { it.name == themeName } ?: PulseTheme.DawiMidnight
     }
     var coverAccent by remember { mutableStateOf(Color(0xFFE15A45)) }
     var blurredBackdrop by remember {
@@ -170,6 +184,10 @@ fun PulsePlayApp() {
     var sleepMinutes by remember { mutableStateOf<Int?>(null) }
     var sleepAtEnd by remember { mutableStateOf(false) }
     var arabicLanguage by remember { mutableStateOf(preferences.getBoolean("arabic", false)) }
+    val backdropSaveFailure = tx("Could not save this backdrop.", arabicLanguage)
+    val backdropAccessFailure = tx("DAWI could not access the selected image.", arabicLanguage)
+    val backdropClearFailure = tx("Could not clear the custom backdrop.", arabicLanguage)
+    val iconChangeFailure = tx("Could not change the app icon. Please try again.", arabicLanguage)
     var addTargetPlaylistId by remember { mutableStateOf<Long?>(null) }
     var pendingPlaylistEntries by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
     var openPlaylistId by remember { mutableStateOf<Long?>(null) }
@@ -234,6 +252,22 @@ fun PulsePlayApp() {
     }
     val audioSessionId by PlaybackAudioSession.sessionId.collectAsState()
     val palette = pulsePalette(theme, coverAccent)
+    val backdropFile = remember(context, backdropGeneration) { java.io.File(context.filesDir, "custom_bg/backdrop.jpg") }
+    val customBackdrop = remember(backdropFile, backdropGeneration) {
+        if (backdropFile.isFile) BitmapFactory.decodeFile(backdropFile.absolutePath)?.asImageBitmap() else null
+    }
+
+    fun updateTheme(selected: PulseTheme) {
+        themeName = selected.name
+        preferences.edit().putString("theme", selected.name).apply()
+        if (syncIconWithTheme) {
+            val icon = PulseTheme.selectable.indexOf(selected).takeIf { it >= 0 }?.plus(1)
+                ?: PulseTheme.selectable.indexOf(PulseTheme.DawiMidnight).plus(1)
+            setLauncherIcon(context, icon)
+            selectedAppIcon = icon
+            preferences.edit().putInt("app_icon_index", icon).apply()
+        }
+    }
     val libraryFilter = remember(
         minAudioSeconds,
         excludeWhatsApp,
@@ -340,7 +374,7 @@ fun PulsePlayApp() {
                 } catch (error: IOException) {
                     controllerError = "Could not read the lyrics file: ${error.message ?: "file unavailable"}"
                 } catch (error: SecurityException) {
-                    controllerError = "PulsePlay could not access the selected lyrics file."
+                    controllerError = "DAWI could not access the selected lyrics file."
                 }
             }
         }
@@ -358,7 +392,23 @@ fun PulsePlayApp() {
                 lyricsTree = uri.toString()
                 preferences.edit().putString("lyrics_tree", uri.toString()).apply()
             } catch (error: SecurityException) {
-                controllerError = "PulsePlay could not keep access to the selected lyrics folder."
+                controllerError = "DAWI could not keep access to the selected lyrics folder."
+            }
+        }
+    }
+    val backdropPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { copyBackdropImage(context, uri) }
+                    backdropGeneration++
+                } catch (error: IOException) {
+                    android.widget.Toast.makeText(context, backdropSaveFailure, android.widget.Toast.LENGTH_LONG).show()
+                } catch (error: SecurityException) {
+                    android.widget.Toast.makeText(context, backdropAccessFailure, android.widget.Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -422,7 +472,7 @@ fun PulsePlayApp() {
             controllerError = "Could not read local lyrics: ${error.message ?: "file unavailable"}"
             ResolvedLyrics(emptyList(), LyricOrigin.None)
         } catch (error: SecurityException) {
-            controllerError = "PulsePlay could not access local lyrics."
+            controllerError = "DAWI could not access local lyrics."
             ResolvedLyrics(emptyList(), LyricOrigin.None)
         } catch (error: IllegalArgumentException) {
             controllerError = "The selected lyrics folder could not be read: ${error.message ?: "invalid folder"}"
@@ -642,7 +692,7 @@ fun PulsePlayApp() {
             primary = palette.accent,
             onPrimary = palette.onAccent(),
             secondary = palette.secondary,
-            onSecondary = Color.White,
+            onSecondary = palette.secondary.readableOn(),
             tertiary = palette.accentGlow,
             background = palette.background,
             onBackground = palette.textPrimary,
@@ -660,7 +710,30 @@ fun PulsePlayApp() {
             .background(palette.background)
             .windowInsetsPadding(WindowInsets.statusBars),
     ) {
-        if (currentVideo != null) {
+        if (customBackdrop != null) {
+            val blurModifier = if (Build.VERSION.SDK_INT >= 31 && backdropBlur > 0) Modifier.blur(backdropBlur.dp) else Modifier
+            Image(customBackdrop, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().then(blurModifier))
+            if (Build.VERSION.SDK_INT < 31) {
+                Box(Modifier.fillMaxSize().background(palette.surface.copy(alpha = 0.16f)))
+            }
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = backdropDim / 100f)))
+        }
+        if (!onboardingComplete) {
+            OnboardingScreen(
+                state = OnboardingState(firstName, theme),
+                callbacks = OnboardingCallbacks(
+                    onNameChange = { firstName = it },
+                    onThemeChange = ::updateTheme,
+                    onComplete = { skip ->
+                        if (!skip) preferences.edit().putString("first_name", firstName.trim()).apply()
+                        else firstName = ""
+                        if (skip) preferences.edit().remove("first_name").apply()
+                        preferences.edit().putBoolean("onboarding_complete", true).apply()
+                        onboardingComplete = true
+                    },
+                ),
+            )
+        } else if (currentVideo != null) {
             currentVideo?.let { video ->
                 VideoPlayerScreen(entry = video, onClose = { currentVideo = null }, palette = palette)
             }
@@ -720,6 +793,11 @@ fun PulsePlayApp() {
                     hiddenFolders = hiddenFolders,
                     overriddenFolders = overriddenFolders,
                     visibleTrackCount = songs.size,
+                    statsSummary = listeningSummaryLabel(
+                        allTrackStats.sumOf { it.totalListenedMs },
+                        allTrackStats.sumOf { it.playCount },
+                        arabicLanguage,
+                    ),
                     lyricsFolderConfigured = !lyricsTree.isNullOrBlank(),
                     lyricsStatus = when {
                         currentEntry == null -> "No track is playing"
@@ -731,6 +809,12 @@ fun PulsePlayApp() {
                     strictOffline = strictOffline,
                     demoPreview = demoPreview,
                     lyricsFetchProgress = lyricsFetchProgress,
+                    selectedAppIcon = selectedAppIcon,
+                    syncIconWithTheme = syncIconWithTheme,
+                    firstName = firstName,
+                    hasCustomBackdrop = backdropFile.isFile,
+                    backdropBlur = backdropBlur,
+                    backdropDim = backdropDim,
                 ),
                 callbacks = SettingsCallbacks(
                     onBack = {
@@ -742,10 +826,7 @@ fun PulsePlayApp() {
                             showStats = true
                         } else settingsSection = section
                     },
-                    onThemeChange = {
-                        themeName = it.name
-                        preferences.edit().putString("theme", it.name).apply()
-                    },
+                    onThemeChange = ::updateTheme,
                     onBlurredBackdropChange = {
                         blurredBackdrop = it
                         preferences.edit().putBoolean("blurred_backdrop", it).apply()
@@ -797,6 +878,40 @@ fun PulsePlayApp() {
                     },
                     onFetchMissingLyrics = ::fetchMissingLyrics,
                     onCancelLyricsFetch = { lyricsFetchJob?.cancel() },
+                    onAppIconChange = { icon ->
+                        try {
+                            setLauncherIcon(context, icon)
+                            selectedAppIcon = icon
+                            preferences.edit().putInt("app_icon_index", icon).apply()
+                        } catch (error: IllegalArgumentException) {
+                            android.widget.Toast.makeText(context, iconChangeFailure, android.widget.Toast.LENGTH_LONG).show()
+                        } catch (error: SecurityException) {
+                            android.widget.Toast.makeText(context, iconChangeFailure, android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    onSyncIconWithThemeChange = { enabled ->
+                        syncIconWithTheme = enabled
+                        preferences.edit().putBoolean("sync_icon_theme", enabled).apply()
+                        if (enabled) updateTheme(theme)
+                    },
+                    onFirstNameChange = {
+                        firstName = it
+                        preferences.edit().putString("first_name", it).apply()
+                    },
+                    onPickBackdrop = { backdropPicker.launch(arrayOf("image/*")) },
+                    onClearBackdrop = {
+                        if (backdropFile.exists() && !backdropFile.delete()) {
+                            android.widget.Toast.makeText(context, backdropClearFailure, android.widget.Toast.LENGTH_LONG).show()
+                        } else backdropGeneration++
+                    },
+                    onBackdropBlurChange = {
+                        backdropBlur = it.coerceIn(0, 25)
+                        preferences.edit().putInt("backdrop_blur", backdropBlur).apply()
+                    },
+                    onBackdropDimChange = {
+                        backdropDim = it.coerceIn(20, 85)
+                        preferences.edit().putInt("backdrop_dim", backdropDim).apply()
+                    },
                 ),
             )
         } else Column(Modifier.fillMaxSize()) {
@@ -827,10 +942,7 @@ fun PulsePlayApp() {
                                 blurredBackdrop = it
                                 preferences.edit().putBoolean("blurred_backdrop", it).apply()
                             },
-                            onTheme = {
-                                themeName = it.name
-                                preferences.edit().putString("theme", it.name).apply()
-                            },
+                            onTheme = ::updateTheme,
                             onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
                             onPrevious = { controller?.seekToPreviousMediaItem() },
                             onNext = { controller?.seekToNextMediaItem() },
@@ -878,146 +990,155 @@ fun PulsePlayApp() {
                 } else {
                     Column(Modifier.fillMaxSize()) {
                         LibraryHeader(
-                            searchOpen = searchOpen,
-                            query = searchQuery,
-                            onSearchToggle = {
+                            state = LibraryHeaderState(
+                                searchOpen = searchOpen,
+                                query = searchQuery,
+                                isPlaying = isPlaying,
+                                firstName = firstName,
+                                arabic = arabicLanguage,
+                                palette = palette,
+                            ),
+                            callbacks = LibraryHeaderCallbacks(
+                                onSearchToggle = {
                                 searchOpen = !searchOpen
                                 if (!searchOpen) searchQuery = ""
                             },
-                            onQueryChange = { searchQuery = it },
-                            onSettings = {
+                                onQueryChange = { searchQuery = it },
+                                onSettings = {
                                 settingsSection = null
                                 showSettings = true
                             },
-                            onStats = {
+                                onStats = {
                                 showMemories = false
                                 showStats = true
                             },
-                            accent = palette.accent,
-                            secondaryAccent = palette.secondary,
+                            ),
                         )
                         LibraryTabs(selected = selectedTab, onSelect = { selectedTab = it }, palette = palette)
                         if (selectedTab == LibraryTab.Playlists) {
                             PlaylistScreen(
-                                modifier = Modifier.weight(1f),
-                                playlists = playlists,
-                                previews = playlistPreviews,
-                                summaries = playlistSummaries,
-                                selectedPlaylist = playlists.firstOrNull { it.id == openPlaylistId },
-                                tracks = playlistTracks,
-                                errorMessage = playlistError,
-                                onCreate = { createPlaylist(it) },
-                                onOpen = { openPlaylistId = it.id },
-                                onBack = { openPlaylistId = null },
-                                onDelete = { playlist ->
-                                    scope.launch {
-                                        try {
-                                            withContext(Dispatchers.IO) {
-                                                playlistRepository.deletePlaylist(playlist.id)
-                                            }
-                                            if (openPlaylistId == playlist.id) openPlaylistId = null
-                                        } catch (error: RuntimeException) {
-                                            playlistError = "Could not delete the playlist: ${error.message ?: "storage error"}"
-                                        }
-                                    }
-                                },
-                                onAddSongs = {
-                                    addTargetPlaylistId = it
-                                    openPlaylistId = null
-                                    selectedTab = LibraryTab.Songs
-                                },
-                                onPlay = ::playQueue,
-                                onMove = { reordered ->
-                                    playlistTracks = reordered
-                                    val playlistId = openPlaylistId
-                                    if (playlistId != null) {
+                                state = PlaylistScreenState(
+                                    modifier = Modifier.weight(1f),
+                                    playlists = playlists,
+                                    previews = playlistPreviews,
+                                    summaries = playlistSummaries,
+                                    selectedPlaylist = playlists.firstOrNull { it.id == openPlaylistId },
+                                    tracks = playlistTracks,
+                                    errorMessage = playlistError,
+                                    palette = palette,
+                                    smartPlaylists = smartPlaylists,
+                                ),
+                                callbacks = PlaylistScreenCallbacks(
+                                    onCreate = { createPlaylist(it) },
+                                    onOpen = { openPlaylistId = it.id },
+                                    onBack = { openPlaylistId = null },
+                                    onDelete = { playlist ->
                                         scope.launch {
                                             try {
                                                 withContext(Dispatchers.IO) {
-                                                    playlistRepository.reorderTracks(
-                                                        playlistId,
-                                                        reordered.map(PlaylistTrackEntity::mediaId),
-                                                    )
+                                                    playlistRepository.deletePlaylist(playlist.id)
                                                 }
+                                                if (openPlaylistId == playlist.id) openPlaylistId = null
                                             } catch (error: RuntimeException) {
-                                                playlistError = "Could not reorder tracks: ${error.message ?: "storage error"}"
+                                                playlistError = "Could not delete the playlist: ${error.message ?: "storage error"}"
                                             }
                                         }
-                                    }
-                                },
-                                onPlayNext = ::queueNext,
-                                onAddTrack = { entry ->
-                                    pendingPlaylistEntries = listOf(entry)
-                                    showPlaylistPicker = true
-                                },
-                                onRemoveTrack = { track ->
-                                    val playlistId = openPlaylistId
-                                    if (playlistId != null) {
-                                        scope.launch {
-                                            try {
-                                                withContext(Dispatchers.IO) {
-                                                    playlistRepository.removeTrack(playlistId, track.mediaId)
+                                    },
+                                    onAddSongs = {
+                                        addTargetPlaylistId = it
+                                        openPlaylistId = null
+                                        selectedTab = LibraryTab.Songs
+                                    },
+                                    onPlay = ::playQueue,
+                                    onMove = { reordered ->
+                                        playlistTracks = reordered
+                                        val playlistId = openPlaylistId
+                                        if (playlistId != null) {
+                                            scope.launch {
+                                                try {
+                                                    withContext(Dispatchers.IO) {
+                                                        playlistRepository.reorderTracks(
+                                                            playlistId,
+                                                            reordered.map(PlaylistTrackEntity::mediaId),
+                                                        )
+                                                    }
+                                                } catch (error: RuntimeException) {
+                                                    playlistError = "Could not reorder tracks: ${error.message ?: "storage error"}"
                                                 }
-                                            } catch (error: RuntimeException) {
-                                                playlistError = "Could not remove the track: ${error.message ?: "storage error"}"
                                             }
                                         }
-                                    }
-                                },
-                                palette = palette,
-                                smartPlaylists = smartPlaylists,
-                                onOpenSmart = { smart ->
-                                    if (smart.tracks.isNotEmpty()) playQueue(smart.tracks, 0)
-                                },
+                                    },
+                                    onPlayNext = ::queueNext,
+                                    onAddTrack = { entry ->
+                                        pendingPlaylistEntries = listOf(entry)
+                                        showPlaylistPicker = true
+                                    },
+                                    onRemoveTrack = { track ->
+                                        val playlistId = openPlaylistId
+                                        if (playlistId != null) {
+                                            scope.launch {
+                                                try {
+                                                    withContext(Dispatchers.IO) {
+                                                        playlistRepository.removeTrack(playlistId, track.mediaId)
+                                                    }
+                                                } catch (error: RuntimeException) {
+                                                    playlistError = "Could not remove the track: ${error.message ?: "storage error"}"
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onOpenSmart = { smart ->
+                                        if (smart.tracks.isNotEmpty()) playQueue(smart.tracks, 0)
+                                    },
+                                ),
                             )
                         } else {
                             LibraryScreen(
                                 modifier = Modifier.weight(1f),
-                                tab = selectedTab,
-                                songs = songs,
-                                videos = videos,
-                                query = searchQuery,
-                                hasPermission = permissionGranted,
-                                errorMessage = libraryError ?: controllerError,
-                                targetPlaylistId = addTargetPlaylistId,
-                                onRequestPermission = {
-                                    mediaPermissionLauncher.launch(
-                                        (listOfNotNull(audioPermission, videoPermission, selectedVideoPermission))
-                                            .distinct()
-                                            .toTypedArray(),
-                                    )
-                                },
-                                onPlay = ::playQueue,
-                                onPlayNext = ::queueNext,
-                                onVideo = {
-                                    controller?.pause()
-                                    currentVideo = it
-                                },
-                                onAddToPlaylist = { entries ->
-                                    val targetPlaylistId = addTargetPlaylistId
-                                    if (targetPlaylistId != null) {
-                                        addToPlaylist(targetPlaylistId, entries)
-                                    } else {
-                                        pendingPlaylistEntries = entries
-                                        showPlaylistPicker = true
-                                    }
-                                },
-                                palette = palette,
+                                state = LibraryScreenState(
+                                    tab = selectedTab,
+                                    songs = songs,
+                                    videos = videos,
+                                    query = searchQuery,
+                                    hasPermission = permissionGranted,
+                                    errorMessage = libraryError ?: controllerError,
+                                    targetPlaylistId = addTargetPlaylistId,
+                                    palette = palette,
+                                ),
+                                callbacks = LibraryScreenCallbacks(
+                                    onRequestPermission = {
+                                        mediaPermissionLauncher.launch(
+                                            (listOfNotNull(audioPermission, videoPermission, selectedVideoPermission))
+                                                .distinct()
+                                                .toTypedArray(),
+                                        )
+                                    },
+                                    onPlay = ::playQueue,
+                                    onPlayNext = ::queueNext,
+                                    onVideo = {
+                                        controller?.pause()
+                                        currentVideo = it
+                                    },
+                                    onAddToPlaylist = { entries ->
+                                        val targetPlaylistId = addTargetPlaylistId
+                                        if (targetPlaylistId != null) {
+                                            addToPlaylist(targetPlaylistId, entries)
+                                        } else {
+                                            pendingPlaylistEntries = entries
+                                            showPlaylistPicker = true
+                                        }
+                                    },
+                                ),
                             )
                         }
                         MiniPlayer(
-                            entry = currentEntry,
-                            playing = isPlaying,
-                            positionMs = positionMs,
-                            durationMs = durationMs,
-                            theme = theme,
-                            coverAccent = coverAccent,
-                            onOpen = { fullPlayer = true },
-                            onPlayPause = {
-                                controller?.let { if (it.isPlaying) it.pause() else it.play() }
-                            },
-                            onNext = { controller?.seekToNextMediaItem() },
-                            onSwipeTrack = { forward -> if (forward) controller?.seekToNextMediaItem() else controller?.seekToPreviousMediaItem() },
+                            state = MiniPlayerState(currentEntry, isPlaying, positionMs, durationMs, theme, coverAccent),
+                            callbacks = MiniPlayerCallbacks(
+                                onOpen = { fullPlayer = true },
+                                onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
+                                onNext = { controller?.seekToNextMediaItem() },
+                                onSwipeTrack = { forward -> if (forward) controller?.seekToNextMediaItem() else controller?.seekToPreviousMediaItem() },
+                            ),
                         )
                     }
                 }
@@ -1075,19 +1196,37 @@ fun PulsePlayApp() {
 }
 }
 
+private data class MiniPlayerState(
+    val entry: MediaEntry?,
+    val playing: Boolean,
+    val positionMs: Long,
+    val durationMs: Long,
+    val theme: PulseTheme,
+    val coverAccent: Color,
+)
+
+private data class MiniPlayerCallbacks(
+    val onOpen: () -> Unit,
+    val onPlayPause: () -> Unit,
+    val onNext: () -> Unit,
+    val onSwipeTrack: (Boolean) -> Unit,
+)
+
 @Composable
 private fun MiniPlayer(
-    entry: MediaEntry?,
-    playing: Boolean,
-    positionMs: Long,
-    durationMs: Long,
-    theme: PulseTheme,
-    coverAccent: Color,
-    onOpen: () -> Unit,
-    onPlayPause: () -> Unit,
-    onNext: () -> Unit,
-    onSwipeTrack: (Boolean) -> Unit,
+    state: MiniPlayerState,
+    callbacks: MiniPlayerCallbacks,
 ) {
+    val entry = state.entry
+    val playing = state.playing
+    val positionMs = state.positionMs
+    val durationMs = state.durationMs
+    val theme = state.theme
+    val coverAccent = state.coverAccent
+    val onOpen = callbacks.onOpen
+    val onPlayPause = callbacks.onPlayPause
+    val onNext = callbacks.onNext
+    val onSwipeTrack = callbacks.onSwipeTrack
     val palette = pulsePalette(theme, coverAccent)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Box(

@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.Image as ComposeImage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
@@ -54,6 +56,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,12 +69,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -85,6 +92,7 @@ import com.pulseplay.ui.theme.TextMuted
 import com.pulseplay.ui.theme.TextPrimary
 import com.pulseplay.ui.theme.pulsePalette
 import kotlin.math.roundToInt
+import com.pulseplay.BuildConfig
 
 enum class SettingsSection(val title: String) {
     Appearance("Appearance & Themes"),
@@ -127,6 +135,7 @@ data class SettingsState(
     val hiddenFolders: Set<String>,
     val overriddenFolders: Set<String>,
     val visibleTrackCount: Int,
+    val statsSummary: String,
     val lyricsFolderConfigured: Boolean,
     val lyricsStatus: String,
     val arabicLanguage: Boolean,
@@ -134,6 +143,12 @@ data class SettingsState(
     val strictOffline: Boolean,
     val demoPreview: Boolean,
     val lyricsFetchProgress: Float?,
+    val selectedAppIcon: Int,
+    val syncIconWithTheme: Boolean,
+    val firstName: String,
+    val hasCustomBackdrop: Boolean,
+    val backdropBlur: Int,
+    val backdropDim: Int,
 )
 
 data class SettingsCallbacks(
@@ -156,6 +171,13 @@ data class SettingsCallbacks(
     val onDemoPreviewChange: (Boolean) -> Unit,
     val onFetchMissingLyrics: () -> Unit,
     val onCancelLyricsFetch: () -> Unit,
+    val onAppIconChange: (Int) -> Unit,
+    val onSyncIconWithThemeChange: (Boolean) -> Unit,
+    val onFirstNameChange: (String) -> Unit,
+    val onPickBackdrop: () -> Unit,
+    val onClearBackdrop: () -> Unit,
+    val onBackdropBlurChange: (Int) -> Unit,
+    val onBackdropDimChange: (Int) -> Unit,
 )
 
 @Composable
@@ -201,7 +223,24 @@ fun SettingsScreen(
     val onDemoPreviewChange = callbacks.onDemoPreviewChange
     var search by remember { mutableStateOf("") }
     var showOverrideDialog by remember { mutableStateOf(false) }
+    var pendingIconSelection by remember { mutableStateOf<Int?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val noBrowserMessage = tx("No browser is available to open this link.")
+
+    pendingIconSelection?.let { icon ->
+        AlertDialog(
+            onDismissRequest = { pendingIconSelection = null },
+            title = { Text(tx("Change app icon?")) },
+            text = { Text(tx("The launcher icon may take a few seconds to refresh. Some launchers may briefly close the app.")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    callbacks.onAppIconChange(icon)
+                    pendingIconSelection = null
+                }) { Text(tx("Change")) }
+            },
+            dismissButton = { TextButton(onClick = { pendingIconSelection = null }) { Text(tx("Cancel")) } },
+        )
+    }
 
     showOverrideDialog.takeIf { it }?.let {
         AlertDialog(
@@ -264,6 +303,7 @@ fun SettingsScreen(
                             item,
                             theme,
                             visibleTrackCount,
+                            state.statsSummary,
                             lyricsFolderConfigured,
                             arabicLanguage,
                         ),
@@ -282,30 +322,83 @@ fun SettingsScreen(
             when (section) {
                 SettingsSection.Appearance -> {
                     Text(tx("Choose a theme to preview"), color = TextMuted, fontSize = 13.sp)
-                    SettingsToggleRow(
-                        label = tx("Cover Glow"),
-                        subtitle = tx("Use artwork colors dynamically"),
-                        checked = theme == PulseTheme.CoverGlow,
-                        accent = palette.accent,
-                        onCheckedChange = { enabled ->
-                            onThemeChange(if (enabled) PulseTheme.CoverGlow else PulseTheme.AmoledMint)
-                        },
-                    )
-                    SettingsToggleRow(
-                        label = tx("Blurred artwork backdrop"),
-                        checked = blurredBackdrop,
-                        accent = palette.accent,
-                        onCheckedChange = onBlurredBackdropChange,
-                    )
-                    PulseTheme.entries.toList().chunked(2).forEach { pair ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            pair.forEach { option ->
-                                ThemeOptionCard(
-                                    option = option,
-                                    optionPalette = pulsePalette(option, if (option == PulseTheme.CoverGlow) coverAccent else null),
-                                    selected = option == theme,
-                                    modifier = Modifier.weight(if (pair.size == 1) 2f else 1f),
-                                    onClick = { onThemeChange(option) },
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CompactModeToggle(
+                            label = tx("Cover Glow"),
+                            checked = theme == PulseTheme.CoverGlow,
+                            accent = palette.accent,
+                            modifier = Modifier.weight(1f),
+                            onChange = { enabled -> onThemeChange(if (enabled) PulseTheme.CoverGlow else PulseTheme.DawiMidnight) },
+                        )
+                        CompactModeToggle(
+                            label = tx("Blurred artwork backdrop"),
+                            checked = blurredBackdrop,
+                            accent = palette.accent,
+                            modifier = Modifier.weight(1f),
+                            onChange = onBlurredBackdropChange,
+                        )
+                    }
+                    PulseTheme.groups.forEach { group ->
+                        Text(tx(group), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                        PulseTheme.selectable.filter { it.group == group }.chunked(2).forEach { pair ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                pair.forEach { option ->
+                                    ThemeOptionCard(
+                                        option = option,
+                                        optionPalette = pulsePalette(option),
+                                        selected = option == theme,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { onThemeChange(option) },
+                                    )
+                                }
+                            }
+                            Text(tx("App Icon"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                            SettingsToggleRow(
+                                label = tx("Sync icon with theme"),
+                                checked = state.syncIconWithTheme,
+                                accent = palette.accent,
+                                onCheckedChange = callbacks.onSyncIconWithThemeChange,
+                            )
+                            PulseTheme.selectable.chunked(3).forEachIndexed { rowIndex, themes ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    themes.forEachIndexed { columnIndex, option ->
+                                        val index = rowIndex * 3 + columnIndex + 1
+                                        AppIconChoice(
+                                            number = index,
+                                            theme = option,
+                                            selected = index == state.selectedAppIcon,
+                                            modifier = Modifier.weight(1f),
+                                            onClick = { pendingIconSelection = index },
+                                        )
+                                    }
+                                    repeat(3 - themes.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                            Text(tx("Custom backdrop"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                            ActionRow(
+                                title = tx(if (state.hasCustomBackdrop) "Change backdrop photo" else "Choose backdrop photo"),
+                                subtitle = tx("Use a personal image behind the app"),
+                                icon = Icons.Rounded.Image,
+                                palette = palette,
+                                onClick = callbacks.onPickBackdrop,
+                            )
+                            if (state.hasCustomBackdrop) {
+                                TextButton(onClick = callbacks.onClearBackdrop) { Text(tx("Clear backdrop"), color = palette.accent) }
+                            }
+                            Text("${tx("Backdrop Blur")}: ${ltrIsolate("${state.backdropBlur}dp")}", color = TextMuted, fontSize = 12.sp)
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Slider(
+                                    value = state.backdropBlur.toFloat(),
+                                    onValueChange = { callbacks.onBackdropBlurChange(it.roundToInt()) },
+                                    valueRange = 0f..25f,
+                                    colors = SliderDefaults.colors(thumbColor = palette.accent, activeTrackColor = palette.accent),
+                                )
+                                Text("${tx("Backdrop Dim")}: ${ltrIsolate("${state.backdropDim}%")}", color = TextMuted, fontSize = 12.sp)
+                                Slider(
+                                    value = state.backdropDim.toFloat(),
+                                    onValueChange = { callbacks.onBackdropDimChange(it.roundToInt()) },
+                                    valueRange = 20f..85f,
+                                    colors = SliderDefaults.colors(thumbColor = palette.accent, activeTrackColor = palette.accent),
                                 )
                             }
                         }
@@ -414,6 +507,7 @@ fun SettingsScreen(
                         subtitle = tx(if (strictOffline) "Disabled by Strict Offline Mode" else "Sends title, artist, album and duration to LRCLIB only with consent."),
                         checked = lyricsConsent && !strictOffline,
                         accent = palette.accent,
+                        enabled = !strictOffline,
                         onCheckedChange = onLyricsConsentChange,
                     )
                     SettingsToggleRow(
@@ -496,7 +590,25 @@ fun SettingsScreen(
                         onCheckedChange = onDemoPreviewChange,
                     )
                 }
-                SettingsSection.Backup -> PlaceholderPanel("Local backup and privacy controls are coming soon.", Icons.Rounded.PrivacyTip, palette)
+                SettingsSection.Backup -> {
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(palette.surface).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        Text(tx("Privacy at a glance"), color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                        Text(tx("DAWI uses no accounts, ads, analytics, or third-party tracking."), color = palette.textMuted, fontSize = 13.sp)
+                        Text(tx("Your library, playback history, and custom backdrop stay on this device."), color = palette.textMuted, fontSize = 13.sp)
+                        Text(tx("Lyrics lookup is optional and sends track metadata only after consent."), color = palette.textMuted, fontSize = 13.sp)
+                        Text(tx("Strict Offline Mode disables network requests."), color = palette.textMuted, fontSize = 13.sp)
+                    }
+                    ActionRow(
+                        title = tx("Lyrics via LRCLIB (community database)"),
+                        subtitle = "lrclib.net",
+                        icon = Icons.Rounded.PrivacyTip,
+                        palette = palette,
+                        onClick = { openAboutLink(context, "https://lrclib.net", noBrowserMessage) },
+                    )
+                }
                 SettingsSection.Language -> {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         listOf(false to "English", true to "العربية").forEach { (arabic, label) ->
@@ -510,7 +622,30 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    PlaceholderPanel("PulsePlay runs offline and reads media on this device.", Icons.Rounded.Info, palette)
+                    OutlinedTextField(
+                        value = state.firstName,
+                        onValueChange = callbacks.onFirstNameChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(tx("Your first name (optional)")) },
+                    )
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(palette.surface).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("Ahmed Mohamed", color = palette.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        Text(tx("Engineering Student · Python Developer | AI & Intelligent Systems"), color = palette.accent, fontSize = 13.sp)
+                        Text(tx("Built for privacy, Arabic RTL parity, and zero ads."), color = palette.textMuted, fontSize = 12.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { openAboutLink(context, "https://github.com/AhmedMohamed144", noBrowserMessage) }) { Text("GitHub") }
+                            TextButton(onClick = { openAboutLink(context, "https://instagram.com/ahmed_mohamed9997/", noBrowserMessage) }) { Text("Instagram") }
+                        }
+                        Text("${tx("Version")} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = palette.textMuted, fontSize = 12.sp)
+                        Text(tx("What's new"), color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(tx("DAWI · local playback, themes, and listening memories."), color = palette.textMuted, fontSize = 12.sp)
+                        TextButton(onClick = { openAboutLink(context, "https://lrclib.net", noBrowserMessage) }) { Text(tx("LRCLIB attribution")) }
+                    }
+                    PlaceholderPanel("DAWI runs offline and reads media on this device.", Icons.Rounded.Info, palette)
                 }
             }
         }
@@ -561,6 +696,7 @@ private fun sectionStatus(
     section: SettingsSection,
     theme: PulseTheme,
     visibleTrackCount: Int,
+    statsSummary: String,
     lyricsFolderConfigured: Boolean,
     arabicLanguage: Boolean,
 ): String = when (section) {
@@ -569,7 +705,7 @@ private fun sectionStatus(
     SettingsSection.Lyrics -> tx(if (lyricsFolderConfigured) "Lyrics folder ready" else "No lyrics folder")
     SettingsSection.Playback -> tx("Audio player")
     SettingsSection.Video -> tx("PiP, gestures & orientation")
-    SettingsSection.Stats -> tx("On-device stats & story recaps")
+    SettingsSection.Stats -> statsSummary
     SettingsSection.Backup -> tx("Tracks stay on this device")
     SettingsSection.Language -> tx(if (arabicLanguage) "العربية" else "English")
 }
@@ -590,13 +726,10 @@ private fun ThemeOptionCard(
             .clickable(onClick = onClick).padding(12.dp),
     ) {
         Column(Modifier.fillMaxSize()) {
-            Text(tx(option.title), color = foreground, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(tx(option.title), color = foreground, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 24.dp))
             Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(25.dp).clip(CircleShape).background(optionPalette.accent), contentAlignment = Alignment.Center) {
-                    if (selected) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, tint = optionPalette.onAccent(), modifier = Modifier.size(15.dp))
-                    }
                 }
                 Spacer(Modifier.size(9.dp))
                 Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(foreground.copy(alpha = 0.2f))) {
@@ -604,6 +737,66 @@ private fun ThemeOptionCard(
                 }
             }
         }
+        if (selected) {
+            Box(Modifier.align(Alignment.TopEnd).size(23.dp).clip(CircleShape).background(optionPalette.accent), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = optionPalette.onAccent(), modifier = Modifier.size(15.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactModeToggle(
+    label: String,
+    checked: Boolean,
+    accent: Color,
+    modifier: Modifier,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier.clip(RoundedCornerShape(15.dp)).background(Surface).padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = TextPrimary, fontSize = 11.sp, modifier = Modifier.weight(1f))
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedThumbColor = paletteOn(accent), checkedTrackColor = accent),
+        )
+    }
+}
+
+@Composable
+private fun AppIconChoice(
+    number: Int,
+    theme: PulseTheme,
+    selected: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    val drawableId = remember(number) {
+        context.resources.getIdentifier("ic_launcher_dawi_%02d".format(number), "drawable", context.packageName)
+    }
+    Column(
+        modifier.clip(RoundedCornerShape(15.dp))
+            .background(if (selected) theme.primary.copy(alpha = 0.18f) else Surface)
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (drawableId != 0) {
+            ComposeImage(painterResource(drawableId), contentDescription = tx("DAWI icon ${number}"), modifier = Modifier.size(44.dp))
+        }
+        Text("%02d".format(number), color = if (selected) theme.primary else TextMuted, fontSize = 11.sp)
+    }
+}
+
+private fun openAboutLink(context: android.content.Context, url: String, errorMessage: String) {
+    try {
+        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+    } catch (error: android.content.ActivityNotFoundException) {
+        android.widget.Toast.makeText(context, errorMessage, android.widget.Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -643,10 +836,12 @@ private fun SettingsToggleRow(
     subtitle: String? = null,
     checked: Boolean,
     accent: Color,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 3.dp),
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 3.dp)
+            .then(if (enabled) Modifier else Modifier.graphicsLayer(alpha = 0.48f)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -657,6 +852,7 @@ private fun SettingsToggleRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            enabled = enabled,
             colors = SwitchDefaults.colors(checkedThumbColor = paletteOn(accent), checkedTrackColor = accent),
         )
     }

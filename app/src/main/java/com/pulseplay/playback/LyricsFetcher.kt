@@ -191,7 +191,7 @@ class LyricsFetcher(private val context: Context) {
                 connection.connectTimeout = 5_000
                 connection.readTimeout = 8_000
                 connection.setRequestProperty("Accept", "application/json")
-                connection.setRequestProperty("User-Agent", "PulsePlay v1.0 (https://github.com/AhmedMohamed144)")
+                connection.setRequestProperty("User-Agent", "DAWI v1.0 (https://github.com/AhmedMohamed144)")
                 val code = connection.responseCode
                 if (code in 200..299) {
                     val text = connection.inputStream.bufferedReader().use { it.readText() }

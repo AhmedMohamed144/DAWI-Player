@@ -19,7 +19,7 @@ private val arabicCopy = mapOf(
     "Close search" to "إغلاق البحث",
     "Settings" to "الإعدادات",
     "Your sound, right here" to "صوتك، هنا",
-    "PulsePlay only reads media stored on this device." to "يعرض PulsePlay الوسائط المخزنة على هذا الجهاز فقط.",
+    "DAWI only reads media stored on this device." to "يعرض DAWI الوسائط المخزنة على هذا الجهاز فقط.",
     "Browse local media" to "تصفّح الوسائط المحلية",
     "Your library is taking shape" to "مكتبتك بانتظار موسيقاك",
     "No local matches" to "لا توجد نتائج محلية",
@@ -60,7 +60,7 @@ private val arabicCopy = mapOf(
     "Lyrics" to "الكلمات",
     "Show player" to "عرض المشغّل",
     "Choose a local track" to "اختر مقطوعة محلية",
-    "PulsePlay · Offline" to "PulsePlay · دون اتصال",
+    "DAWI · Offline" to "DAWI · دون اتصال",
     "Nothing playing yet" to "لا يوجد شيء قيد التشغيل",
     "Sound studio" to "استوديو الصوت",
     "Shape the sound on this device" to "اضبط الصوت على هذا الجهاز",
@@ -197,8 +197,80 @@ private val arabicCopy = mapOf(
     "PiP, gestures & orientation" to "صورة داخل صورة والإيماءات واتجاه الشاشة",
     "On-device stats & story recaps" to "إحصاءات محلية وملخصات الاستماع",
     "Local backup and privacy controls are coming soon." to "النسخ الاحتياطي المحلي وعناصر الخصوصية قريباً.",
-    "PulsePlay runs offline and reads media on this device." to "يعمل PulsePlay دون اتصال ويقرأ الوسائط على هذا الجهاز.",
-    "About PulsePlay" to "حول PulsePlay",
+    "DAWI runs offline and reads media on this device." to "يعمل DAWI دون اتصال ويقرأ الوسائط على هذا الجهاز.",
+    "About DAWI" to "حول DAWI",
+    "Detect Song ready soon" to "ميزة اكتشاف الأغاني قريباً",
+    "Obsidian Gold" to "ذهب السبج",
+    "Monochrome Silver" to "فضة أحادية اللون",
+    "Forest Mint Sand" to "نعناع الغابة والرمل",
+    "Plum Orchid" to "أوركيد برقوقي",
+    "Espresso Copper" to "نحاس الإسبريسو",
+    "Midnight Ice" to "جليد منتصف الليل",
+    "Acid Obsidian" to "سبج حمضي",
+    "Charcoal Coral" to "مرجاني فحمي",
+    "Cyber Aqua" to "مائي سايبري",
+    "Cyber Gold" to "ذهب سايبري",
+    "DAWI Midnight" to "داوي منتصف الليل",
+    "Synth Magenta" to "أرجواني سينث",
+    "Electric Lime" to "ليموني كهربائي",
+    "Royal Electric" to "أزرق ملكي كهربائي",
+    "Vibrant Crimson" to "قرمزي نابض",
+    "Blaze Orange" to "برتقالي متوهج",
+    "Royal Purple" to "بنفسجي ملكي",
+    "Deep Teal Amber" to "كهرماني وأزرق مخضر",
+    "Pure Editorial Light" to "تحريري فاتح",
+    "Warm Cream Rust" to "كريمي دافئ وصدئ",
+    "Snow Cobalt" to "كوبالت ثلجي",
+    "Linen Burgundy" to "كتان وعنابي",
+    "Alabaster Forest" to "مرمر وغابة",
+    "Blush Plum" to "برقوقي وردي",
+    "Wine Rose" to "وردي نبيذي",
+    "Navy Amber" to "كحلي وكهرماني",
+    "Moss Cream" to "طحلب وكريمي",
+    "Steel Coral" to "فولاذ ومرجاني",
+    "Slate Sky" to "سماء أردوازية",
+    "Pure AMOLED" to "أموليد خالص",
+    "Dark" to "داكن",
+    "Neon" to "نيون",
+    "Bold" to "جريء",
+    "Light" to "فاتح",
+    "Classic" to "كلاسيكي",
+    "App Icon" to "أيقونة التطبيق",
+    "Sync icon with theme" to "مزامنة الأيقونة مع السمة",
+    "Custom backdrop" to "خلفية مخصصة",
+    "Choose backdrop photo" to "اختر صورة للخلفية",
+    "Change backdrop photo" to "تغيير صورة الخلفية",
+    "Use a personal image behind the app" to "استخدم صورة شخصية خلف التطبيق",
+    "Clear backdrop" to "مسح الخلفية",
+    "Backdrop Blur" to "تمويه الخلفية",
+    "Backdrop Dim" to "تعتيم الخلفية",
+    "Change app icon?" to "تغيير أيقونة التطبيق؟",
+    "The launcher icon may take a few seconds to refresh. Some launchers may briefly close the app." to "قد يستغرق تحديث أيقونة المشغّل بضع ثوانٍ، وقد تغلق بعض المشغّلات التطبيق مؤقتاً.",
+    "Change" to "تغيير",
+    "Welcome to DAWI" to "مرحباً بك في DAWI",
+    "Make your listening space yours." to "اجعل مساحة الاستماع خاصة بك.",
+    "What should we call you?" to "بماذا نناديك؟",
+    "Your first name (optional)" to "اسمك الأول (اختياري)",
+    "Pick a favorite theme" to "اختر سمتك المفضلة",
+    "Continue" to "متابعة",
+    "Skip" to "تخطي",
+    "Engineering Student · Python Developer | AI & Intelligent Systems" to "طالب هندسة · مطور Python | الذكاء الاصطناعي والأنظمة الذكية",
+    "Built for privacy, Arabic RTL parity, and zero ads." to "صُمم للخصوصية ودعم العربية دون إعلانات.",
+    "Version" to "الإصدار",
+    "What's new" to "ما الجديد",
+    "Privacy at a glance" to "الخصوصية باختصار",
+    "DAWI uses no accounts, ads, analytics, or third-party tracking." to "لا يستخدم DAWI حسابات أو إعلانات أو تحليلات أو تتبعاً من جهات خارجية.",
+    "Your library, playback history, and custom backdrop stay on this device." to "تبقى مكتبتك وسجل التشغيل والخلفية المخصصة على هذا الجهاز.",
+    "Lyrics lookup is optional and sends track metadata only after consent." to "البحث عن الكلمات اختياري ولا يرسل بيانات المقطوعة إلا بعد موافقتك.",
+    "Strict Offline Mode disables network requests." to "يعطّل الوضع غير المتصل الصارم طلبات الشبكة.",
+    "Could not save this backdrop." to "تعذر حفظ صورة الخلفية.",
+    "DAWI could not access the selected image." to "تعذر على DAWI الوصول إلى الصورة المحددة.",
+    "Could not clear the custom backdrop." to "تعذر مسح الخلفية المخصصة.",
+    "Could not change the app icon. Please try again." to "تعذر تغيير أيقونة التطبيق. حاول مرة أخرى.",
+    "DAWI · local playback, themes, and listening memories." to "DAWI · تشغيل محلي وسمات وذكريات استماع.",
+    "LRCLIB attribution" to "مصدر LRCLIB",
+    "No browser is available to open this link." to "لا يوجد متصفح لفتح هذا الرابط.",
+    "Ready to listen?" to "جاهز تسمع إيه؟",
     "Theme" to "السمة",
     "Visible tracks" to "المقطوعات الظاهرة",
     "Tracks stay on this device" to "تبقى المقطوعات على هذا الجهاز",
@@ -272,7 +344,57 @@ private val arabicCopy = mapOf(
 
 @Composable
 fun tx(value: String): String =
-    if (LocalArabic.current) arabicCopy[value] ?: value else value
+    tx(value, LocalArabic.current)
+
+fun tx(value: String, arabic: Boolean): String =
+    if (arabic) arabicCopy[value] ?: value else value
+
+fun greetingSubtitle(firstName: String, arabic: Boolean): String {
+    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    val greeting = if (arabic) {
+        when (hour) {
+            in 4..11 -> "صباح الخير"
+            in 12..17 -> "مساء الخير"
+            in 18..23 -> "مساء النور"
+            else -> "ليلة هادئة"
+        }
+    } else {
+        when (hour) {
+            in 4..11 -> "Good morning"
+            in 12..16 -> "Good afternoon"
+            in 17..21 -> "Good evening"
+            else -> "Up late"
+        }
+    }
+    val name = firstName.trim().takeIf(String::isNotEmpty)
+    val addressedGreeting = when {
+        arabic && name != null -> "$greeting يا $name"
+        !arabic && name != null -> "$greeting, $name"
+        else -> greeting
+    }
+    return "$addressedGreeting · ${if (arabic) "جاهز تسمع إيه؟" else "Ready to listen?"}"
+}
+
+fun listeningSummaryLabel(listenedMs: Long, playCount: Int, arabic: Boolean): String {
+    val minutes = (listenedMs.coerceAtLeast(0L) / 60_000L).toInt()
+    val plays = playCount.coerceAtLeast(0)
+    if (!arabic) return "$minutes min · $plays plays"
+    val minuteLabel = when (minutes) {
+        0 -> "دقائق"
+        1 -> "دقيقة"
+        2 -> "دقيقتان"
+        in 3..10 -> "دقائق"
+        else -> "دقيقة"
+    }
+    val playLabel = when (plays) {
+        0 -> "مرات تشغيل"
+        1 -> "مرة تشغيل"
+        2 -> "مرتا تشغيل"
+        in 3..10 -> "مرات تشغيل"
+        else -> "مرة تشغيل"
+    }
+    return "${ltrIsolate("$minutes")} $minuteLabel · ${ltrIsolate("$plays")} $playLabel"
+}
 
 fun ltrIsolate(value: String): String = "\u2066$value\u2069"
 

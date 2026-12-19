@@ -157,6 +157,54 @@ data class NowPlayingCallbacks(
     val onFavorite: (Boolean) -> Unit,
 )
 
+private data class PlayerVisualState(
+    val visualizerStyle: VisualizerStyle,
+    val visualizerVisible: Boolean,
+    val visualizerPhase: androidx.compose.runtime.State<Float>,
+    val beatEnvelope: androidx.compose.runtime.State<Float>,
+    val showVisualizerToast: Boolean,
+    val sampledAccent: Color,
+)
+
+private data class PlayerVisualCallbacks(val onAccent: (Color) -> Unit)
+
+private data class LyricsPageState(
+    val lyricsState: NowPlayingLyricsState,
+    val activeLine: Int,
+    val listState: androidx.compose.foundation.lazy.LazyListState,
+    val positionMs: Long,
+    val primary: Color,
+    val bright: Color,
+    val fontScale: Float,
+    val offsetMs: Long,
+)
+
+private data class LyricsPageCallbacks(
+    val onFontScale: (Float) -> Unit,
+    val onOffset: (Long) -> Unit,
+    val onLineTap: (Long) -> Unit,
+    val onLoadLyrics: () -> Unit,
+    val onSetLyricsFolder: () -> Unit,
+)
+
+private data class TransportControlState(
+    val state: NowPlayingState,
+    val palette: PulsePalette,
+    val playRotation: Float,
+    val skipRotation: Float,
+    val shuffleEnabled: Boolean,
+    val repeatMode: Int,
+)
+
+private data class TransportControlCallbacks(
+    val onSeek: (Long) -> Unit,
+    val onToggleShuffle: () -> Unit,
+    val onPrevious: () -> Unit,
+    val onNext: () -> Unit,
+    val onPlayPause: () -> Unit,
+    val onCycleRepeat: () -> Unit,
+)
+
 @Composable
 fun NowPlayingScreen(
     state: NowPlayingState,
@@ -351,35 +399,43 @@ fun NowPlayingScreen(
             ) {
                 AnimatedContent(targetState = showLyrics, label = "player and lyrics") { lyricsPage ->
                     if (lyricsPage) {
-                        NowPlayingLyricsContent(
-                            state = lyricsState,
-                            activeLine = activeLyric,
-                            listState = listState,
-                            positionMs = positionMs - lyricOffsetMs,
-                            primary = palette.primary,
-                            bright = palette.textPrimary,
-                            fontScale = lyricFontScale,
-                            offsetMs = lyricOffsetMs,
-                            onFontScale = { lyricFontScale = it },
-                            onOffset = { lyricOffsetMs = it },
-                            onLineTap = { onSeek((it + lyricOffsetMs).coerceAtLeast(0L)) },
-                            onLoadLyrics = onLoadLyrics,
-                            onSetLyricsFolder = onSetLyricsFolder,
+                        LyricsPage(
+                            state = LyricsPageState(
+                                lyricsState = lyricsState,
+                                activeLine = activeLyric,
+                                listState = listState,
+                                positionMs = positionMs - lyricOffsetMs,
+                                primary = palette.primary,
+                                bright = palette.textPrimary,
+                                fontScale = lyricFontScale,
+                                offsetMs = lyricOffsetMs,
+                            ),
+                            callbacks = LyricsPageCallbacks(
+                                onFontScale = { lyricFontScale = it },
+                                onOffset = { lyricOffsetMs = it },
+                                onLineTap = { onSeek((it + lyricOffsetMs).coerceAtLeast(0L)) },
+                                onLoadLyrics = onLoadLyrics,
+                                onSetLyricsFolder = onSetLyricsFolder,
+                            ),
                         )
                     } else {
                         NowPlayingPlayerContent(
                             state = state,
                             palette = palette,
-                            visualizerStyle = visualizerStyle,
-                            visualizerVisible = visualizerVisible,
-                            visualizerPhase = visualizerPhase,
-                            beatEnvelope = beatEnvelope,
-                            showVisualizerToast = showVisualizerToast,
-                            sampledAccent = sampledAccent,
-                            onAccent = {
-                                sampledAccent = it
-                                onAccent(it)
-                            },
+                            visualState = PlayerVisualState(
+                                visualizerStyle = visualizerStyle,
+                                visualizerVisible = visualizerVisible,
+                                visualizerPhase = visualizerPhase,
+                                beatEnvelope = beatEnvelope,
+                                showVisualizerToast = showVisualizerToast,
+                                sampledAccent = sampledAccent,
+                            ),
+                            callbacks = PlayerVisualCallbacks(
+                                onAccent = {
+                                    sampledAccent = it
+                                    onAccent(it)
+                                },
+                            ),
                         )
                     }
                 }
@@ -400,7 +456,7 @@ fun NowPlayingScreen(
                             style = TextStyle(textDirection = TextDirection.ContentOrLtr),
                         )
                         Text(
-                            entry?.displayArtist(tx("Unknown artist")) ?: tx("PulsePlay · Offline"),
+                            entry?.displayArtist(tx("Unknown artist")) ?: tx("DAWI · Offline"),
                             color = TextMuted,
                             fontSize = 14.sp,
                             maxLines = 1,
@@ -425,21 +481,18 @@ fun NowPlayingScreen(
                 }
             }
             NowPlayingTransportControls(
-                state = state,
-                palette = palette,
-                playRotation = playRotation,
-                skipRotation = skipRotation,
-                shuffleEnabled = shuffleEnabled,
-                repeatMode = repeatMode,
-                onSeek = onSeek,
-                onToggleShuffle = { shuffleEnabled = !shuffleEnabled; onShuffle() },
-                onPrevious = { skipPulse = !skipPulse; onPrevious() },
-                onNext = { skipPulse = !skipPulse; onNext() },
-                onPlayPause = onPlayPause,
-                onCycleRepeat = {
-                    repeatMode = (repeatMode + 1) % 3
-                    onRepeat(repeatMode)
-                },
+                state = TransportControlState(state, palette, playRotation, skipRotation, shuffleEnabled, repeatMode),
+                callbacks = TransportControlCallbacks(
+                    onSeek = onSeek,
+                    onToggleShuffle = { shuffleEnabled = !shuffleEnabled; onShuffle() },
+                    onPrevious = { skipPulse = !skipPulse; onPrevious() },
+                    onNext = { skipPulse = !skipPulse; onNext() },
+                    onPlayPause = onPlayPause,
+                    onCycleRepeat = {
+                        repeatMode = (repeatMode + 1) % 3
+                        onRepeat(repeatMode)
+                    },
+                ),
             )
             Spacer(Modifier.height(13.dp))
             Row(
@@ -489,7 +542,7 @@ fun NowPlayingScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(PulseTheme.entries) { option ->
+                    items(PulseTheme.selectable) { option ->
                         val optionPalette = pulsePalette(option, if (option == PulseTheme.CoverGlow) sampledAccent else null)
                         ThemePreviewCard(
                             title = tx(option.title),
@@ -597,13 +650,13 @@ private fun NowPlayingTopBar(
                 val selected = showLyrics == lyricsTab
                 Box(
                     Modifier.clip(CircleShape)
-                        .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                        .background(if (selected) palette.accent else Color.Transparent)
                         .clickable { onShowLyrics(lyricsTab) }
                         .padding(horizontal = 11.dp, vertical = 7.dp),
                 ) {
                     Text(
                         tx(label),
-                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else TextMuted,
+                        color = if (selected) palette.onAccent() else TextMuted,
                         fontSize = 12.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     )
@@ -621,14 +674,16 @@ private fun NowPlayingTopBar(
 private fun NowPlayingPlayerContent(
     state: NowPlayingState,
     palette: PulsePalette,
-    visualizerStyle: VisualizerStyle,
-    visualizerVisible: Boolean,
-    visualizerPhase: androidx.compose.runtime.State<Float>,
-    beatEnvelope: androidx.compose.runtime.State<Float>,
-    showVisualizerToast: Boolean,
-    sampledAccent: Color,
-    onAccent: (Color) -> Unit,
+    visualState: PlayerVisualState,
+    callbacks: PlayerVisualCallbacks,
 ) {
+    val visualizerStyle = visualState.visualizerStyle
+    val visualizerVisible = visualState.visualizerVisible
+    val visualizerPhase = visualState.visualizerPhase
+    val beatEnvelope = visualState.beatEnvelope
+    val showVisualizerToast = visualState.showVisualizerToast
+    val sampledAccent = visualState.sampledAccent
+    val onAccent = callbacks.onAccent
     Column(
         Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -709,67 +764,33 @@ private fun NowPlayingPlayerContent(
 }
 
 @Composable
-private fun NowPlayingLyricsContent(
-    state: NowPlayingLyricsState,
-    activeLine: Int,
-    listState: androidx.compose.foundation.lazy.LazyListState,
-    positionMs: Long,
-    primary: Color,
-    bright: Color,
-    fontScale: Float,
-    offsetMs: Long,
-    onFontScale: (Float) -> Unit,
-    onOffset: (Long) -> Unit,
-    onLineTap: (Long) -> Unit,
-    onLoadLyrics: () -> Unit,
-    onSetLyricsFolder: () -> Unit,
-) {
-    LyricsPage(
-        lines = state.lines,
-        activeLine = activeLine,
-        listState = listState,
-        origin = state.origin,
-        positionMs = positionMs,
-        synced = state.lines.isNotEmpty() && state.lines.all { it.timeMs >= 0L },
-        primary = primary,
-        bright = bright,
-        folderConfigured = state.folderConfigured,
-        fontScale = fontScale,
-        offsetMs = offsetMs,
-        onFontScale = onFontScale,
-        onOffset = onOffset,
-        onLineTap = onLineTap,
-        onLoadLyrics = onLoadLyrics,
-        onSetLyricsFolder = onSetLyricsFolder,
-    )
-}
-
-@Composable
 private fun NowPlayingTransportControls(
-    state: NowPlayingState,
-    palette: PulsePalette,
-    playRotation: Float,
-    skipRotation: Float,
-    shuffleEnabled: Boolean,
-    repeatMode: Int,
-    onSeek: (Long) -> Unit,
-    onToggleShuffle: () -> Unit,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    onPlayPause: () -> Unit,
-    onCycleRepeat: () -> Unit,
+    state: TransportControlState,
+    callbacks: TransportControlCallbacks,
 ) {
-    val maxDuration = state.durationMs.coerceAtLeast(1L)
+    val player = state.state
+    val palette = state.palette
+    val playRotation = state.playRotation
+    val skipRotation = state.skipRotation
+    val shuffleEnabled = state.shuffleEnabled
+    val repeatMode = state.repeatMode
+    val onSeek = callbacks.onSeek
+    val onToggleShuffle = callbacks.onToggleShuffle
+    val onPrevious = callbacks.onPrevious
+    val onNext = callbacks.onNext
+    val onPlayPause = callbacks.onPlayPause
+    val onCycleRepeat = callbacks.onCycleRepeat
+    val maxDuration = player.durationMs.coerceAtLeast(1L)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         ThinSlider(
-            value = (state.positionMs.toFloat() / maxDuration).coerceIn(0f, 1f),
+            value = (player.positionMs.toFloat() / maxDuration).coerceIn(0f, 1f),
             onValueChange = { onSeek((it * maxDuration).toLong()) },
             modifier = Modifier.fillMaxWidth(),
             accent = palette.accent,
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(formatTime(state.positionMs), color = TextMuted, fontSize = 11.sp, style = TextStyle(textDirection = TextDirection.Ltr))
-            Text(if (state.durationMs > 0) formatTime(state.durationMs) else "—:—", color = TextMuted, fontSize = 11.sp, style = TextStyle(textDirection = TextDirection.Ltr))
+            Text(formatTime(player.positionMs), color = TextMuted, fontSize = 11.sp, style = TextStyle(textDirection = TextDirection.Ltr))
+            Text(if (player.durationMs > 0) formatTime(player.durationMs) else "—:—", color = TextMuted, fontSize = 11.sp, style = TextStyle(textDirection = TextDirection.Ltr))
         }
         Row(
             Modifier.fillMaxWidth(),
@@ -794,8 +815,8 @@ private fun NowPlayingTransportControls(
                     colors = IconButtonDefaults.iconButtonColors(contentColor = palette.onAccent()),
                 ) {
                     Icon(
-                        if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = tx(if (state.isPlaying) "Pause" else "Play"),
+                        if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = tx(if (player.isPlaying) "Pause" else "Play"),
                         tint = palette.onAccent(),
                         modifier = Modifier.size(42.dp).graphicsRotation(playRotation),
                     )
@@ -836,23 +857,26 @@ private fun PlayerIconButton(
 
 @Composable
 private fun LyricsPage(
-    lines: List<LyricLine>,
-    activeLine: Int,
-    listState: androidx.compose.foundation.lazy.LazyListState,
-    origin: LyricOrigin,
-    positionMs: Long,
-    synced: Boolean,
-    primary: Color,
-    bright: Color,
-    folderConfigured: Boolean,
-    fontScale: Float,
-    offsetMs: Long,
-    onFontScale: (Float) -> Unit,
-    onOffset: (Long) -> Unit,
-    onLineTap: (Long) -> Unit,
-    onLoadLyrics: () -> Unit,
-    onSetLyricsFolder: () -> Unit,
+    state: LyricsPageState,
+    callbacks: LyricsPageCallbacks,
 ) {
+    val lyricsState = state.lyricsState
+    val lines = lyricsState.lines
+    val activeLine = state.activeLine
+    val listState = state.listState
+    val origin = lyricsState.origin
+    val positionMs = state.positionMs
+    val synced = lines.isNotEmpty() && lines.all { it.timeMs >= 0L }
+    val primary = state.primary
+    val bright = state.bright
+    val folderConfigured = lyricsState.folderConfigured
+    val fontScale = state.fontScale
+    val offsetMs = state.offsetMs
+    val onFontScale = callbacks.onFontScale
+    val onOffset = callbacks.onOffset
+    val onLineTap = callbacks.onLineTap
+    val onLoadLyrics = callbacks.onLoadLyrics
+    val onSetLyricsFolder = callbacks.onSetLyricsFolder
     if (lines.isEmpty()) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = 28.dp),

@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "PulsePlay"
+rootProject.name = "DAWI"
 include(":app")

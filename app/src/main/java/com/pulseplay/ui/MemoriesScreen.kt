@@ -83,7 +83,7 @@ fun MemoriesScreen(
         "Top Album" to (data?.topAlbum ?: snapshot.topAlbums.firstOrNull()?.label.orEmpty()),
         "Personality" to (data?.personality ?: "Night Owl"),
         "Late-Night Track" to (snapshot.topSongs.firstOrNull()?.label.orEmpty()),
-        "Share / Save" to "PulsePlay",
+        "Share / Save" to "DAWI",
     )
     val pagerState = rememberPagerState(pageCount = { cards.size })
     var held by remember { mutableStateOf(false) }
@@ -151,7 +151,7 @@ private fun sharePlaceholder(context: Context, demo: Boolean) {
     val canvas = android.graphics.Canvas(bitmap)
     canvas.drawColor(if (demo) android.graphics.Color.DKGRAY else android.graphics.Color.BLACK)
     val paint = android.graphics.Paint().apply { color = android.graphics.Color.WHITE; textSize = 96f; textAlign = android.graphics.Paint.Align.CENTER }
-    canvas.drawText("PulsePlay", 540f, 960f, paint)
+    canvas.drawText("DAWI", 540f, 960f, paint)
     if (demo) canvas.drawText("DEMO", 540f, 1080f, paint)
     FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
