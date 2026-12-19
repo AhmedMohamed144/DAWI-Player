@@ -1,10 +1,14 @@
 package com.pulseplay.beam
 
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 class DawiBeamProtocolTest {
@@ -115,5 +119,87 @@ class DawiBeamProtocolTest {
         assertFalse(DawiBeamNetwork.isCellularInterfaceName("wlan0"))
         assertTrue(DawiBeamNetwork.isPrivateIpv4("192.168.1.42"))
         assertFalse(DawiBeamNetwork.isPrivateIpv4("8.8.8.8"))
+    }
+
+    @Test
+    fun computesTransferProgressForTrackAndByteWeightedStates() {
+        val midTrack = DawiBeamClient.computeTransferProgress(
+            completedTracks = 1,
+            totalTracks = 4,
+            currentFileName = "002.mp3",
+            completedBytes = 1000L,
+            currentTrackBytes = 500L,
+            currentTrackExpectedBytes = 1000L,
+            totalExpectedBytes = 4000L,
+            isActiveTrack = true,
+        )
+        assertEquals(2, midTrack.currentIndex)
+        assertEquals(4, midTrack.totalTracks)
+        assertEquals("002.mp3", midTrack.currentFileName)
+        assertEquals(0.375f, midTrack.fraction, 0.0001f)
+        assertEquals(1500L, midTrack.bytesTransferred)
+        assertEquals(4000L, midTrack.totalBytes)
+
+        val unknownSize = DawiBeamClient.computeTransferProgress(
+            completedTracks = 1,
+            totalTracks = 2,
+            currentFileName = "002.mp3",
+            completedBytes = 0L,
+            currentTrackBytes = 0L,
+            currentTrackExpectedBytes = null,
+            totalExpectedBytes = null,
+            isActiveTrack = true,
+        )
+        assertEquals(2, unknownSize.currentIndex)
+        assertEquals(0.5f, unknownSize.fraction, 0.0001f)
+        assertNull(unknownSize.totalBytes)
+
+        val finished = DawiBeamClient.computeTransferProgress(
+            completedTracks = 2,
+            totalTracks = 2,
+            currentFileName = "002.mp3",
+            completedBytes = 1800L,
+            currentTrackBytes = 0L,
+            currentTrackExpectedBytes = null,
+            totalExpectedBytes = 2000L,
+            isActiveTrack = false,
+        )
+        assertEquals(2, finished.currentIndex)
+        assertEquals(1f, finished.fraction, 0.0001f)
+    }
+
+    @Test
+    fun copyStreamStopsImmediatelyWhenCancelled() {
+        val source = ByteArray(128 * 1024) { (it % 127).toByte() }
+        val output = ByteArrayOutputStream()
+        var cancel = false
+        val progressEvents = mutableListOf<Long>()
+        try {
+            DawiBeamClient.copyStreamWithCancellation(
+                input = ByteArrayInputStream(source),
+                output = output,
+                expectedBytes = source.size.toLong(),
+                isCancelled = { cancel },
+                onProgress = { bytes ->
+                    progressEvents += bytes
+                    if (bytes >= 64 * 1024L) cancel = true
+                },
+            )
+            fail("Expected CancellationException")
+        } catch (_: CancellationException) {
+            // Expected
+        }
+        assertTrue(output.size() < source.size)
+        assertTrue(progressEvents.isNotEmpty())
+
+        val completeOut = ByteArrayOutputStream()
+        val copied = DawiBeamClient.copyStreamWithCancellation(
+            input = ByteArrayInputStream(source),
+            output = completeOut,
+            expectedBytes = source.size.toLong(),
+            isCancelled = { false },
+        )
+        assertEquals(source.size.toLong(), copied)
+        assertEquals(source.size, completeOut.size())
     }
 }

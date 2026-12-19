@@ -176,3 +176,12 @@
 - Added discovery packet and LAN/hotspot interface selection tests in `DawiBeamProtocolTest`. No new dependencies or permissions added; KAPT retained.
 - Verification: `.\gradlew.bat --no-daemon :app:assembleDebug testDebugUnitTest` **BUILD SUCCESSFUL**; 41 tests pass (0 failures, 0 errors).
 - APK: `app\build\outputs\apk\debug\app-debug.apk`, **23,549,911 bytes** (22.46 MB), package `com.dawi.player`.
+
+## 2026-12-19 - DAWI Beam receiver progress and cancellation
+
+- Added `BeamTransferProgress` and `DawiBeamClient.transferProgress` (`StateFlow`) exposing `currentIndex`, `totalTracks`, `currentFileName`, `fraction`, `bytesTransferred`, and optional `totalBytes`, updated during chunked streaming (~64 KB steps) via `computeTransferProgress` and `copyStreamWithCancellation`.
+- Added cooperative cancellation (`DawiBeamClient.cancelTransfer()`, `isCancelled` flag, and coroutine `Job` checks): stops remaining downloads immediately, disconnects the active HTTP connection off the main thread, deletes any pending/incomplete MediaStore entry for the interrupted track, and preserves already-completed tracks and recreated playlist items (`cancelled = true` on `BeamImportResult`, plus `onPartialResult` fallback when cancelled by `Job`).
+- Updated `PlaylistScreen.kt` receive dialogs (QR receive and 6-digit code join) to share `BeamTransferProgressDialog` with `LinearProgressIndicator`, bilingual EN/AR track counter and current file name subtitle, optional byte readout, and a `Cancel` button; added bilingual strings in `Strings.kt`.
+- Added unit tests for `computeTransferProgress` and `copyStreamWithCancellation` in `DawiBeamProtocolTest`. No new dependencies, permissions, or KSP changes.
+- Verification: `.\gradlew.bat --no-daemon :app:assembleDebug testDebugUnitTest` **BUILD SUCCESSFUL**; 43 tests pass (0 failures, 0 errors).
+- APK: `app\build\outputs\apk\debug\app-debug.apk`, **23,559,606 bytes** (22.47 MB).

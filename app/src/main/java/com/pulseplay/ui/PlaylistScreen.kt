@@ -113,6 +113,7 @@ import com.pulseplay.library.MediaEntry
 import com.pulseplay.beam.BeamDiscoveredSender
 import com.pulseplay.beam.BeamImportResult
 import com.pulseplay.beam.BeamPreview
+import com.pulseplay.beam.BeamTransferProgress
 import com.pulseplay.beam.DawiBeamClient
 import com.pulseplay.beam.DawiBeamDiscovery
 import com.pulseplay.beam.DawiBeamErrorCode
@@ -132,6 +133,9 @@ import com.pulseplay.ui.theme.TextPrimary
 import com.pulseplay.ui.theme.PulsePalette
 import com.pulseplay.ui.theme.PulseTheme
 import com.pulseplay.ui.theme.pulsePalette
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -242,6 +246,8 @@ fun PlaylistScreen(
     val beamInvalidAddressMessage = tx("Enter a valid Beam IP:Port or address.")
     val beamNotSameLanMessage = tx(DawiBeamNetwork.NOT_SAME_LAN_MESSAGE)
     val beamInvalidCodeMessage = tx(DawiBeamNetwork.INVALID_CODE_MESSAGE)
+    val beamCancelledMessage = tx("Transfer cancelled.")
+    val beamCancelledKeptMessage = tx("Transfer cancelled. Completed tracks were kept.")
     fun localizeBeamError(error: Throwable, fallback: String): String = when {
         error is DawiBeamException && error.code == DawiBeamErrorCode.NOT_SAME_LAN -> beamNotSameLanMessage
         error is DawiBeamException && error.code == DawiBeamErrorCode.INVALID_CODE -> beamInvalidCodeMessage
@@ -263,6 +269,10 @@ fun PlaylistScreen(
     var beamSession by remember { mutableStateOf<com.pulseplay.beam.DawiBeamSession?>(null) }
     var showReceiveDialog by remember { mutableStateOf(false) }
     var showQrImporting by remember { mutableStateOf(false) }
+    var qrCancelling by remember { mutableStateOf(false) }
+    var qrReceiveJob by remember { mutableStateOf<Job?>(null) }
+    var qrCancelFlag by remember { mutableStateOf<AtomicBoolean?>(null) }
+    val beamTransferProgress by DawiBeamClient.transferProgress.collectAsState()
     var senderModeQr by remember(beamSession) { mutableStateOf(true) }
     var receiveError by remember { mutableStateOf<String?>(null) }
     val scanOptions = remember(beamScanPrompt) {
@@ -273,6 +283,11 @@ fun PlaylistScreen(
             .setOrientationLocked(true)
             .setBarcodeImageEnabled(false)
     }
+    fun cancelQrReceive() {
+        qrCancelling = true
+        qrCancelFlag?.set(true)
+        DawiBeamClient.cancelTransfer()
+    }
     val scanLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
         result.contents?.let { scanned ->
             val endpoint = DawiBeamProtocol.normalizeManifestAddress(scanned)
@@ -281,16 +296,48 @@ fun PlaylistScreen(
                 showQrImporting = false
                 return@let
             }
+            qrCancelFlag?.set(true)
+            qrReceiveJob?.cancel()
+            val cancelFlag = AtomicBoolean(false)
+            qrCancelFlag = cancelFlag
+            qrCancelling = false
             receiveError = null
             showQrImporting = true
-            coroutineScope.launch {
+            qrReceiveJob = coroutineScope.launch {
                 try {
-                    val imported = DawiBeamClient.importPlaylist(context, endpoint, null, localSongs)
-                    onBeamImported(imported)
-                    showQrImporting = false
+                    val imported = DawiBeamClient.importPlaylist(
+                        context = context,
+                        manifestUrl = endpoint,
+                        fallbackCode = null,
+                        localEntries = localSongs,
+                        isCancelled = { cancelFlag.get() },
+                        onPartialResult = { partial ->
+                            if (partial.orderedEntries.isNotEmpty()) {
+                                ContextCompat.getMainExecutor(context).execute {
+                                    onBeamImported(partial)
+                                }
+                            }
+                        },
+                    )
+                    if (imported.orderedEntries.isNotEmpty()) {
+                        onBeamImported(imported)
+                    }
+                    if (imported.cancelled) {
+                        receiveError = if (imported.orderedEntries.isNotEmpty()) {
+                            beamCancelledKeptMessage
+                        } else {
+                            beamCancelledMessage
+                        }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (error: Exception) {
-                    showQrImporting = false
                     receiveError = localizeBeamError(error, beamReceiveFailureMessage)
+                } finally {
+                    qrReceiveJob = null
+                    qrCancelFlag = null
+                    qrCancelling = false
+                    showQrImporting = false
                 }
             }
         }
@@ -308,6 +355,12 @@ fun PlaylistScreen(
 
     DisposableEffect(beamServer) {
         onDispose { beamServer?.stop() }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            qrCancelFlag?.set(true)
+            qrReceiveJob?.cancel()
+        }
     }
 
     fun scanBeamQr() {
@@ -475,11 +528,12 @@ fun PlaylistScreen(
         )
     }
     if (showQrImporting) {
-        AlertDialog(
-            onDismissRequest = {},
-            title = { Text(tx("Receive Playlist (QR)")) },
-            text = { Text(tx("Receiving…"), color = TextMuted) },
-            confirmButton = {},
+        BeamTransferProgressDialog(
+            title = tx("Receive Playlist (QR)"),
+            progress = beamTransferProgress,
+            cancelling = qrCancelling,
+            accentColor = palette.accent,
+            onCancel = ::cancelQrReceive,
         )
     }
     if (showReceiveDialog) {
@@ -489,6 +543,10 @@ fun PlaylistScreen(
             onImported = { result ->
                 onBeamImported(result)
                 showReceiveDialog = false
+            },
+            onCancelled = { keptCompleted ->
+                showReceiveDialog = false
+                receiveError = if (keptCompleted) beamCancelledKeptMessage else beamCancelledMessage
             },
             onDismiss = { showReceiveDialog = false },
         )
@@ -1194,7 +1252,7 @@ private sealed interface JoinBeamStep {
     data object SelectSender : JoinBeamStep
     data class EnterCode(val sender: BeamDiscoveredSender) : JoinBeamStep
     data class Preview(val sender: BeamDiscoveredSender, val preview: BeamPreview) : JoinBeamStep
-    data class Transferring(val done: Int, val total: Int, val title: String) : JoinBeamStep
+    data class Transferring(val progress: BeamTransferProgress) : JoinBeamStep
 }
 
 @Composable
@@ -1202,6 +1260,7 @@ private fun JoinBeamDialog(
     localSongs: List<MediaEntry>,
     palette: PulsePalette,
     onImported: (BeamImportResult) -> Unit,
+    onCancelled: (keptCompleted: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -1223,6 +1282,9 @@ private fun JoinBeamDialog(
     var step by remember { mutableStateOf<JoinBeamStep>(JoinBeamStep.SelectSender) }
     var code by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(false) }
+    var cancelling by remember { mutableStateOf(false) }
+    var transferJob by remember { mutableStateOf<Job?>(null) }
+    var transferCancelFlag by remember { mutableStateOf<AtomicBoolean?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(step) {
@@ -1240,6 +1302,19 @@ private fun JoinBeamDialog(
         onDispose { discovery.stop() }
     }
 
+    DisposableEffect(Unit) {
+        onDispose {
+            transferCancelFlag?.set(true)
+            transferJob?.cancel()
+        }
+    }
+
+    fun cancelTransfer() {
+        cancelling = true
+        transferCancelFlag?.set(true)
+        DawiBeamClient.cancelTransfer()
+    }
+
     fun submitCode(sender: BeamDiscoveredSender) {
         if (checking || code.length != 6) return
         checking = true
@@ -1249,6 +1324,9 @@ private fun JoinBeamDialog(
                 val preview = DawiBeamClient.previewPlaylist(context, sender.manifestUrl, code, localSongs)
                 checking = false
                 step = JoinBeamStep.Preview(sender, preview)
+            } catch (cancelled: CancellationException) {
+                checking = false
+                throw cancelled
             } catch (error: Exception) {
                 checking = false
                 errorMessage = mapError(error)
@@ -1257,15 +1335,58 @@ private fun JoinBeamDialog(
     }
 
     fun startTransfer(preview: BeamPreview) {
+        transferCancelFlag?.set(true)
+        transferJob?.cancel()
+        val cancelFlag = AtomicBoolean(false)
+        transferCancelFlag = cancelFlag
+        cancelling = false
         errorMessage = null
-        step = JoinBeamStep.Transferring(0, preview.missingCount, "")
-        scope.launch {
+        val initialProgress = BeamTransferProgress(
+            currentIndex = 0,
+            totalTracks = preview.missingCount,
+            currentFileName = "",
+            fraction = 0f,
+            bytesTransferred = 0L,
+            totalBytes = preview.missingBytes.takeIf { it > 0L },
+        )
+        step = JoinBeamStep.Transferring(initialProgress)
+        transferJob = scope.launch {
             try {
-                val result = DawiBeamClient.transferPreview(context, preview, localSongs) { done, total, title ->
-                    step = JoinBeamStep.Transferring(done, total, title)
+                val result = DawiBeamClient.transferPreview(
+                    context = context,
+                    preview = preview,
+                    localEntries = localSongs,
+                    isCancelled = { cancelFlag.get() },
+                    onProgress = { progress ->
+                        step = JoinBeamStep.Transferring(progress)
+                    },
+                    onPartialResult = { partial ->
+                        if (partial.orderedEntries.isNotEmpty()) {
+                            ContextCompat.getMainExecutor(context).execute {
+                                onImported(partial)
+                            }
+                        }
+                    },
+                )
+                transferJob = null
+                transferCancelFlag = null
+                cancelling = false
+                if (result.cancelled) {
+                    val hasCompleted = result.orderedEntries.isNotEmpty()
+                    if (hasCompleted) onImported(result)
+                    onCancelled(hasCompleted)
+                } else {
+                    onImported(result)
                 }
-                onImported(result)
+            } catch (cancelled: CancellationException) {
+                transferJob = null
+                transferCancelFlag = null
+                cancelling = false
+                throw cancelled
             } catch (error: Exception) {
+                transferJob = null
+                transferCancelFlag = null
+                cancelling = false
                 errorMessage = mapError(error)
                 step = JoinBeamStep.SelectSender
             }
@@ -1507,31 +1628,101 @@ private fun JoinBeamDialog(
             )
         }
         is JoinBeamStep.Transferring -> {
-            val fraction = if (current.total > 0) current.done.toFloat() / current.total.toFloat() else 1f
-            AlertDialog(
-                onDismissRequest = {},
-                title = { Text(tx("Transferring…")) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LinearProgressIndicator(
-                            progress = { fraction.coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = palette.accent,
-                        )
-                        if (current.total > 0) {
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                Text("${current.done} / ${current.total}", color = TextMuted, fontSize = 12.sp)
-                            }
-                        }
-                        if (current.title.isNotBlank()) {
-                            Text(current.title, color = TextPrimary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                },
-                confirmButton = {},
+            BeamTransferProgressDialog(
+                title = tx("Transferring…"),
+                progress = current.progress,
+                cancelling = cancelling,
+                accentColor = palette.accent,
+                onCancel = ::cancelTransfer,
             )
         }
     }
+}
+
+@Composable
+private fun BeamTransferProgressDialog(
+    title: String,
+    progress: BeamTransferProgress?,
+    cancelling: Boolean,
+    accentColor: Color,
+    onCancel: () -> Unit,
+) {
+    val arabic = LocalArabic.current
+    val trackWord = tx("Track")
+    val receivingText = tx("Receiving…")
+    val cancellingText = tx("Cancelling…")
+    AlertDialog(
+        onDismissRequest = { if (!cancelling) onCancel() },
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (cancelling) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = accentColor,
+                    )
+                    Text(cancellingText, color = TextMuted, fontSize = 12.sp)
+                } else if (progress != null && progress.totalTracks > 0) {
+                    LinearProgressIndicator(
+                        progress = { progress.fraction.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = accentColor,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val counterText = if (arabic) {
+                            "$trackWord ${ltrIsolate("${progress.currentIndex} / ${progress.totalTracks}")}"
+                        } else {
+                            "$trackWord ${progress.currentIndex} / ${progress.totalTracks}"
+                        }
+                        Text(counterText, color = TextMuted, fontSize = 12.sp)
+                        val bytesLabel = formatBeamTransferBytes(progress.bytesTransferred, progress.totalBytes)
+                        if (bytesLabel != null) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(bytesLabel, color = TextMuted, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    val subtitle = progress.currentFileName.ifBlank { receivingText }
+                    Text(
+                        subtitle,
+                        color = if (progress.currentFileName.isNotBlank()) TextPrimary else TextMuted,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = androidx.compose.ui.text.TextStyle(
+                            textDirection = androidx.compose.ui.text.style.TextDirection.ContentOrLtr,
+                        ),
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = accentColor,
+                    )
+                    Text(receivingText, color = TextMuted, fontSize = 12.sp)
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(
+                onClick = onCancel,
+                enabled = !cancelling,
+            ) {
+                Text(tx("Cancel"))
+            }
+        },
+    )
+}
+
+private fun formatBeamTransferBytes(transferred: Long, total: Long?): String? {
+    if (transferred <= 0L && (total == null || total <= 0L)) return null
+    val transferredText = formatBeamBytes(transferred) ?: "0 KB"
+    val totalText = total?.let(::formatBeamBytes)
+    return if (totalText != null) "$transferredText / $totalText" else transferredText
 }
 
 private fun formatBeamBytes(bytes: Long): String? {
