@@ -28,6 +28,7 @@ class LocalMediaRepository(private val resolver: ContentResolver) {
             add(MediaStore.Audio.Media.ARTIST)
             add(MediaStore.Audio.Media.ALBUM)
             add(MediaStore.Audio.Media.DURATION)
+            add(MediaStore.Audio.Media.DATE_ADDED)
             add(MediaStore.Audio.Media.DISPLAY_NAME)
             add(MediaStore.Audio.Media.DATA)
             if (Build.VERSION.SDK_INT >= 29) add(MediaStore.Audio.Media.RELATIVE_PATH)
@@ -47,6 +48,7 @@ class LocalMediaRepository(private val resolver: ContentResolver) {
             val artistColumn = mediaCursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
             val albumColumn = mediaCursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
             val durationColumn = mediaCursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+            val dateAddedColumn = mediaCursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
             val nameColumn = mediaCursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME)
             val dataColumn = mediaCursor.getColumnIndex(MediaStore.Audio.Media.DATA)
             val relativeColumn = if (Build.VERSION.SDK_INT >= 29) {
@@ -65,6 +67,7 @@ class LocalMediaRepository(private val resolver: ContentResolver) {
                             artist = mediaCursor.stringAt(artistColumn),
                             album = mediaCursor.stringAt(albumColumn),
                             durationMs = mediaCursor.getLong(durationColumn),
+                            dateAddedSec = mediaCursor.getLong(dateAddedColumn),
                             relativePath = mediaCursor.stringAt(relativeColumn),
                             dataPath = mediaCursor.stringAt(dataColumn),
                             fileName = mediaCursor.stringAt(nameColumn),

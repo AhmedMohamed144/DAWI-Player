@@ -138,6 +138,7 @@ fun PulsePlayApp() {
     var fullPlayer by remember { mutableStateOf(false) }
     var currentVideo by remember { mutableStateOf<MediaEntry?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+    var settingsSection by remember { mutableStateOf<SettingsSection?>(null) }
     var showPlaylistPicker by remember { mutableStateOf(false) }
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var playlistName by remember { mutableStateOf("") }
@@ -185,20 +186,27 @@ fun PulsePlayApp() {
     }
     val playlists by playlistRepository.observePlaylists().collectAsState(initial = emptyList())
     var playlistPreviews by remember { mutableStateOf<Map<Long, MediaEntry>>(emptyMap()) }
+    var playlistSummaries by remember { mutableStateOf<Map<Long, PlaylistSummary>>(emptyMap()) }
     LaunchedEffect(playlists) {
-        playlistPreviews = withContext(Dispatchers.IO) {
-            playlists.mapNotNull { playlist ->
-                val track = playlistRepository.observeTracks(playlist.id).first().firstOrNull()
-                    ?: return@mapNotNull null
-                playlist.id to MediaEntry(
-                    id = track.mediaId,
-                    uri = android.net.Uri.parse(track.uri),
-                    title = track.title,
-                    artist = track.artist,
-                    album = playlist.name,
-                    durationMs = track.durationMs,
-                )
-            }.toMap()
+        val playlistContents = withContext(Dispatchers.IO) {
+            playlists.map { playlist ->
+                playlist.id to playlistRepository.observeTracks(playlist.id).first()
+            }
+        }
+        playlistPreviews = playlistContents.mapNotNull { (playlistId, entries) ->
+            val playlist = playlists.firstOrNull { it.id == playlistId } ?: return@mapNotNull null
+            val first = entries.firstOrNull() ?: return@mapNotNull null
+            playlistId to MediaEntry(
+                id = first.mediaId,
+                uri = android.net.Uri.parse(first.uri),
+                title = first.title,
+                artist = first.artist,
+                album = playlist.name,
+                durationMs = first.durationMs,
+            )
+        }.toMap()
+        playlistSummaries = playlistContents.associate { (playlistId, entries) ->
+            playlistId to PlaylistSummary(entries.size, entries.sumOf { it.durationMs })
         }
     }
     val audioSessionId by PlaybackAudioSession.sessionId.collectAsState()
@@ -220,6 +228,22 @@ fun PulsePlayApp() {
     }
     val songs = remember(allSongs, libraryFilter) { allSongs.filter { it.passesLibrary(libraryFilter) } }
     val videos = remember(allVideos, libraryFilter) { allVideos.filter { it.passesLibrary(libraryFilter) } }
+    val folderCounts = remember(allSongs) {
+        allSongs.groupingBy(MediaEntry::libraryFolder).eachCount().toSortedMap()
+    }
+    val overriddenFolders = remember(allSongs, libraryFilter) {
+        val withoutFolderOverrides = libraryFilter.copy(hiddenFolders = emptySet())
+        allSongs.groupBy(MediaEntry::libraryFolder)
+            .filter { (_, entries) ->
+                val visibleWithGlobalFilter = entries.any {
+                    it.passesLibrary(withoutFolderOverrides, honorFolders = false)
+                }
+                val visibleWithoutWhatsAppFilter = entries.any {
+                    it.passesLibrary(withoutFolderOverrides.copy(excludeWhatsApp = false), honorFolders = false)
+                }
+                !visibleWithGlobalFilter && visibleWithoutWhatsAppFilter
+            }.keys
+    }
 
     val audioPermission = remember {
         if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
@@ -521,8 +545,13 @@ fun PulsePlayApp() {
     }
 
     val permissionGranted = if (selectedTab == LibraryTab.Videos) hasVideoPermission else hasAudioPermission
-    BackHandler(enabled = fullPlayer || currentVideo != null) {
-        if (currentVideo != null) currentVideo = null else fullPlayer = false
+    BackHandler(enabled = fullPlayer || currentVideo != null || showSettings) {
+        when {
+            currentVideo != null -> currentVideo = null
+            fullPlayer -> fullPlayer = false
+            settingsSection != null -> settingsSection = null
+            showSettings -> showSettings = false
+        }
     }
 
     MaterialTheme(
@@ -552,6 +581,72 @@ fun PulsePlayApp() {
             currentVideo?.let { video ->
                 VideoPlayerScreen(entry = video, onClose = { currentVideo = null }, palette = palette)
             }
+        } else if (showSettings) {
+            SettingsScreen(
+                section = settingsSection,
+                onBack = {
+                    if (settingsSection != null) settingsSection = null else showSettings = false
+                },
+                onNavigate = { settingsSection = it },
+                palette = palette,
+                theme = theme,
+                coverAccent = coverAccent,
+                onThemeChange = {
+                    themeName = it.name
+                    preferences.edit().putString("theme", it.name).apply()
+                },
+                blurredBackdrop = blurredBackdrop,
+                onBlurredBackdropChange = {
+                    blurredBackdrop = it
+                    preferences.edit().putBoolean("blurred_backdrop", it).apply()
+                },
+                minAudioSeconds = minAudioSeconds,
+                onMinAudioSecondsChange = {
+                    minAudioSeconds = it
+                    preferences.edit().putInt("min_audio_seconds", it).apply()
+                },
+                excludeWhatsApp = excludeWhatsApp,
+                onExcludeWhatsAppChange = {
+                    excludeWhatsApp = it
+                    preferences.edit().putBoolean("exclude_whatsapp", it).apply()
+                },
+                excludeTelegram = excludeTelegram,
+                onExcludeTelegramChange = {
+                    excludeTelegram = it
+                    preferences.edit().putBoolean("exclude_telegram", it).apply()
+                },
+                hideWhatsAppVideos = hideWhatsAppVideos,
+                onHideWhatsAppVideosChange = {
+                    hideWhatsAppVideos = it
+                    preferences.edit().putBoolean("hide_whatsapp_videos", it).apply()
+                },
+                folderCounts = folderCounts,
+                hiddenFolders = hiddenFolders,
+                overriddenFolders = overriddenFolders,
+                onFolderVisibilityChange = { folder, visible ->
+                    hiddenFolders = if (visible) hiddenFolders - folder else hiddenFolders + folder
+                    preferences.edit().putStringSet("hidden_folders", hiddenFolders).apply()
+                },
+                onDisableWhatsAppFilter = {
+                    excludeWhatsApp = false
+                    preferences.edit().putBoolean("exclude_whatsapp", false).apply()
+                },
+                visibleTrackCount = songs.size,
+                lyricsFolderConfigured = !lyricsTree.isNullOrBlank(),
+                onSetLyricsFolder = { lyricsFolderPicker.launch(null) },
+                onRescan = { scanGeneration++ },
+                lyricsStatus = when {
+                    currentEntry == null -> "No track is playing"
+                    lyrics.isEmpty() -> "No synced lyrics yet"
+                    else -> lyricOrigin.label
+                },
+                onLoadLyrics = { lyricsPicker.launch(arrayOf("text/plain", "application/octet-stream")) },
+                arabicLanguage = arabicLanguage,
+                onArabicLanguageChange = {
+                    arabicLanguage = it
+                    preferences.edit().putBoolean("arabic", it).apply()
+                },
+            )
         } else Column(Modifier.fillMaxSize()) {
             AnimatedContent(targetState = fullPlayer, label = "library and player") { playerOpen ->
                 if (playerOpen) {
@@ -622,7 +717,10 @@ fun PulsePlayApp() {
                                 if (!searchOpen) searchQuery = ""
                             },
                             onQueryChange = { searchQuery = it },
-                            onSettings = { showSettings = true },
+                            onSettings = {
+                                settingsSection = null
+                                showSettings = true
+                            },
                             accent = palette.accent,
                             secondaryAccent = palette.secondary,
                         )
@@ -632,6 +730,7 @@ fun PulsePlayApp() {
                                 modifier = Modifier.weight(1f),
                                 playlists = playlists,
                                 previews = playlistPreviews,
+                                summaries = playlistSummaries,
                                 selectedPlaylist = playlists.firstOrNull { it.id == openPlaylistId },
                                 tracks = playlistTracks,
                                 errorMessage = playlistError,
@@ -747,179 +846,6 @@ fun PulsePlayApp() {
                     }
                 }
             }
-        }
-    }
-
-    if (showSettings) {
-        ModalBottomSheet(
-            onDismissRequest = { showSettings = false },
-            containerColor = Color(0xFF17201A),
-        ) {
-            Column(
-                Modifier.fillMaxWidth().heightIn(max = 760.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 10.dp),
-            ) {
-                Text(tx("Settings"), color = TextPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(15.dp))
-                Text(tx("Theme gallery"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(10.dp))
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    modifier = Modifier.fillMaxWidth().height(260.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(PulseTheme.entries) { option ->
-                        val palette = pulsePalette(option, if (option == PulseTheme.CoverGlow) coverAccent else null)
-                        val selected = option == theme
-                        ThemePreviewCard(
-                            title = tx(option.title),
-                            palette = palette,
-                            selected = selected,
-                            onClick = {
-                                    themeName = option.name
-                                    preferences.edit().putString("theme", option.name).apply()
-                            },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(18.dp))
-                Text(tx("Library filters"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "${tx("Minimum audio duration")}: ${if (minAudioSeconds == 0) tx("Off") else ltrIsolate("${minAudioSeconds}s")}",
-                    color = TextMuted,
-                    fontSize = 13.sp,
-                )
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listOf(0, 15, 30, 60, 90, 120).forEach { seconds ->
-                        val label = if (seconds == 0) tx("Off") else "${seconds}s"
-                        Text(
-                            label,
-                            color = if (minAudioSeconds == seconds) palette.onAccent() else TextPrimary,
-                            modifier = Modifier.clip(CircleShape)
-                                .background(if (minAudioSeconds == seconds) palette.accent else Elevated)
-                                .clickable {
-                                    minAudioSeconds = seconds
-                                    preferences.edit().putInt("min_audio_seconds", seconds).apply()
-                                }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            fontSize = 12.sp,
-                        )
-                    }
-                }
-                Slider(
-                    value = minAudioSeconds.toFloat(),
-                    onValueChange = { value ->
-                        val seconds = value.roundToInt()
-                        minAudioSeconds = seconds
-                        preferences.edit().putInt("min_audio_seconds", seconds).apply()
-                    },
-                    valueRange = 0f..120f,
-                    steps = 23,
-                    colors = SliderDefaults.colors(
-                        thumbColor = palette.accent,
-                        activeTrackColor = palette.accent,
-                    ),
-                )
-                SettingsToggleRow(
-                    label = tx("Exclude WhatsApp & system clutter"),
-                    checked = excludeWhatsApp,
-                    accent = palette.accent,
-                    onCheckedChange = {
-                        excludeWhatsApp = it
-                        preferences.edit().putBoolean("exclude_whatsapp", it).apply()
-                    },
-                )
-                Text(tx("Hide voice notes, ringtones, alarms, and notification sounds."), color = TextMuted, fontSize = 12.sp)
-                SettingsToggleRow(
-                    label = tx("Exclude Telegram audio"),
-                    checked = excludeTelegram,
-                    accent = palette.accent,
-                    onCheckedChange = {
-                        excludeTelegram = it
-                        preferences.edit().putBoolean("exclude_telegram", it).apply()
-                    },
-                )
-                SettingsToggleRow(
-                    label = tx("Hide WhatsApp Videos"),
-                    checked = hideWhatsAppVideos,
-                    accent = palette.accent,
-                    onCheckedChange = {
-                        hideWhatsAppVideos = it
-                        preferences.edit().putBoolean("hide_whatsapp_videos", it).apply()
-                    },
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(tx("Folder manager"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                val folderCounts = remember(allSongs) { allSongs.groupingBy(MediaEntry::libraryFolder).eachCount().toSortedMap() }
-                folderCounts.forEach { (folder, count) ->
-                    SettingsToggleRow(
-                        label = "${if (folder == "Unknown folder") tx(folder) else folder} · $count",
-                        checked = folder !in hiddenFolders,
-                        accent = palette.accent,
-                        onCheckedChange = { visible ->
-                            hiddenFolders = if (visible) hiddenFolders - folder else hiddenFolders + folder
-                            preferences.edit().putStringSet("hidden_folders", hiddenFolders).apply()
-                        },
-                    )
-                }
-                TextButton(
-                    onClick = { scanGeneration++ },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(tx("Rescan Library"), color = palette.accent) }
-                TextButton(
-                    onClick = { lyricsFolderPicker.launch(null) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        tx(if (lyricsTree.isNullOrBlank()) "Set Lyrics Folder" else "Lyrics folder ready"),
-                        color = palette.accent,
-                    )
-                }
-                Row(
-                    Modifier.fillMaxWidth().height(56.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(tx("Blurred artwork backdrop"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                    Switch(
-                        checked = blurredBackdrop,
-                        onCheckedChange = {
-                            blurredBackdrop = it
-                            preferences.edit().putBoolean("blurred_backdrop", it).apply()
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = palette.onAccent(),
-                            checkedTrackColor = palette.accent,
-                        ),
-                    )
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    listOf(false to "English", true to "العربية").forEach { (arabic, label) ->
-                        Text(
-                            tx(label),
-                            color = if (arabic == arabicLanguage) Ink else TextPrimary,
-                            modifier = Modifier.clip(CircleShape)
-                                .background(if (arabic == arabicLanguage) palette.accent else Elevated)
-                                .clickable {
-                                    arabicLanguage = arabic
-                                    preferences.edit().putBoolean("arabic", arabic).apply()
-                                }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(25.dp))
-            }
-
         }
     }
 

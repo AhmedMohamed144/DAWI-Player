@@ -66,3 +66,13 @@
 - `.\gradlew.bat --no-daemon assembleDebug testDebugUnitTest`: **BUILD SUCCESSFUL**; includes `LrcLyricsTest`.
 - Merged permission set matched the pre-change baseline. `RECORD_AUDIO` and `INTERNET` are absent.
 - APK: `app\build\outputs\apk\debug\app-debug.apk`, 20,982,532 bytes.
+
+## 2026-12-19 - Library, playlists, and settings refinement
+
+- Added compact sortable Songs rows, album/artist artwork grids with filterable detail lists, and MediaStore Date Added sorting.
+- Added playlist track/duration summaries and a 2x2 artwork hero with Play and Shuffle while retaining drag reordering.
+- Replaced the settings sheet with full-screen, searchable section navigation; moved theme, library-filter, lyrics, and language controls into bilingual sections.
+- Clarified globally overridden folder filters and restyled library rescan and lyrics-folder actions.
+- `.\gradlew.bat --no-daemon assembleDebug testDebugUnitTest`: **BUILD SUCCESSFUL**.
+- Merged manifest checks: `INTERNET`, `RECORD_AUDIO`, and `SYSTEM_ALERT_WINDOW` are absent.
+- APK: `app\build\outputs\apk\debug\app-debug.apk`, 21,060,070 bytes.

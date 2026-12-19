@@ -3,6 +3,7 @@
 package com.pulseplay.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,22 +21,30 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -42,6 +52,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +67,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pulseplay.library.MediaEntry
@@ -187,7 +200,11 @@ fun LibraryScreen(
     onAddToPlaylist: (List<MediaEntry>) -> Unit,
     palette: PulsePalette = pulsePalette(PulseTheme.CoverGlow),
 ) {
-    val visibleItems = remember(tab, songs, videos, query) {
+    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var selectedCollection by remember(tab) { mutableStateOf<String?>(null) }
+    var sortBy by remember { mutableStateOf("Title") }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+    val visibleItems = remember(tab, songs, videos, query, sortBy) {
         val source = if (tab == LibraryTab.Videos) videos else songs
         val filtered = if (query.isBlank()) source else source.filter {
             it.title.contains(query, ignoreCase = true) ||
@@ -197,27 +214,51 @@ fun LibraryScreen(
         }
         when (tab) {
             LibraryTab.Albums -> filtered.distinctBy(MediaEntry::album)
+                .sortedBy { it.displayAlbum("").lowercase() }
             LibraryTab.Artists -> filtered.distinctBy(MediaEntry::artist)
+                .sortedBy { it.displayArtist("").lowercase() }
             LibraryTab.Folders -> filtered.distinctBy(MediaEntry::libraryFolder)
+            LibraryTab.Songs -> when (sortBy) {
+                "Artist" -> filtered.sortedBy { it.artist.lowercase() }
+                "Duration" -> filtered.sortedBy(MediaEntry::durationMs)
+                "Date added" -> filtered.sortedByDescending(MediaEntry::dateAddedSec)
+                else -> filtered.sortedBy { it.title.lowercase() }
+            }
             else -> filtered
         }
     }
-    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val selection = selectedIds.isNotEmpty()
     val lazyListState = rememberLazyListState()
     var infoEntry by remember { mutableStateOf<MediaEntry?>(null) }
+    val collectionTracks = remember(selectedCollection, tab, songs, query) {
+        val group = selectedCollection ?: return@remember emptyList()
+        songs.filter { entry ->
+            val belongs = when (tab) {
+                LibraryTab.Albums -> entry.album == group
+                LibraryTab.Artists -> entry.artist == group
+                else -> false
+            }
+            belongs && (query.isBlank() ||
+                entry.title.contains(query, ignoreCase = true) ||
+                entry.artist.contains(query, ignoreCase = true) ||
+                entry.album.contains(query, ignoreCase = true))
+        }.sortedBy { it.title.lowercase() }
+    }
+    val displayedSongs = if (selectedCollection != null) collectionTracks else visibleItems
 
     infoEntry?.let { entry ->
         AlertDialog(
             onDismissRequest = { infoEntry = null },
             title = { Text(entry.displayTitle(tx("Untitled media"))) },
             text = {
-                Text(
-                    "${entry.displayArtist(tx("Unknown artist"))}\n" +
-                        "${entry.displayAlbum(tx("Unknown album"))}\n" +
-                        ltrIsolate(entry.durationLabel),
-                    style = TextStyle(textDirection = TextDirection.ContentOrLtr),
-                )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Text(
+                        "${entry.displayArtist(tx("Unknown artist"))}\n" +
+                            "${entry.displayAlbum(tx("Unknown album"))}\n" +
+                            ltrIsolate(entry.durationLabel),
+                        style = TextStyle(textDirection = TextDirection.ContentOrLtr),
+                    )
+                }
             },
             confirmButton = { TextButton(onClick = { infoEntry = null }) { Text(tx("Close")) } },
         )
@@ -235,34 +276,81 @@ fun LibraryScreen(
             modifier = modifier,
             accent = palette.accent,
         )
-        visibleItems.isEmpty() -> EmptyLibrary(
-            title = if (query.isBlank()) tx("Your library is taking shape") else tx("No local matches"),
-            message = if (query.isBlank()) {
-                tx("Add audio or video to this device and it will appear here.")
+        (if (selectedCollection != null) collectionTracks.isEmpty() else visibleItems.isEmpty()) -> {
+            if (selectedCollection != null) {
+                Column(modifier.fillMaxSize()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.IconButton(onClick = { selectedCollection = null }) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tx("Back"), tint = TextPrimary)
+                        }
+                        Text(
+                            if (tab == LibraryTab.Albums) songs.firstOrNull { it.album == selectedCollection }?.displayAlbum(tx("Unknown album")).orEmpty()
+                            else songs.firstOrNull { it.artist == selectedCollection }?.displayArtist(tx("Unknown artist")).orEmpty(),
+                            color = TextMuted,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    EmptyLibrary(
+                        title = tx("No local matches"),
+                        message = tx("Try another title, artist, or album."),
+                        button = null,
+                        errorMessage = errorMessage,
+                        onAction = null,
+                        icon = Icons.Rounded.LibraryMusic,
+                        modifier = Modifier.weight(1f),
+                        accent = palette.accent,
+                    )
+                }
             } else {
-                tx("Try another title, artist, or album.")
-            },
-            button = null,
-            errorMessage = errorMessage,
-            onAction = null,
-            icon = if (tab == LibraryTab.Videos) Icons.Rounded.VideoLibrary else Icons.Rounded.LibraryMusic,
-            modifier = modifier,
-            accent = palette.accent,
-        )
+                EmptyLibrary(
+                    title = if (query.isBlank()) tx("Your library is taking shape") else tx("No local matches"),
+                    message = if (query.isBlank()) {
+                        tx("Add audio or video to this device and it will appear here.")
+                    } else {
+                        tx("Try another title, artist, or album.")
+                    },
+                    button = null,
+                    errorMessage = errorMessage,
+                    onAction = null,
+                    icon = if (tab == LibraryTab.Videos) Icons.Rounded.VideoLibrary else Icons.Rounded.LibraryMusic,
+                    modifier = modifier,
+                    accent = palette.accent,
+                )
+            }
+        }
         else -> Column(modifier.fillMaxSize()) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    if (selection) "${selectedIds.size} ${tx("selected")}" else "${visibleItems.size} ${tx(tab.label).lowercase()}",
-                    color = TextMuted,
-                    fontSize = 13.sp,
-                )
+                if (selectedCollection != null) {
+                    androidx.compose.material3.IconButton(onClick = { selectedCollection = null; selectedIds = emptySet() }) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tx("Back"), tint = TextPrimary)
+                    }
+                    Text(
+                        if (tab == LibraryTab.Albums) songs.firstOrNull { it.album == selectedCollection }?.displayAlbum(tx("Unknown album")).orEmpty()
+                        else songs.firstOrNull { it.artist == selectedCollection }?.displayArtist(tx("Unknown artist")).orEmpty(),
+                        color = TextPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                        style = TextStyle(textDirection = TextDirection.ContentOrLtr),
+                    )
+                } else {
+                    Text(
+                        if (selection) "${selectedIds.size} ${tx("selected")}" else "${visibleItems.size} ${tx(tab.label).lowercase()}",
+                        color = TextMuted,
+                        fontSize = 13.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 if (selection) {
                     androidx.compose.material3.TextButton(
                         onClick = {
-                            onAddToPlaylist(visibleItems.filter { it.id in selectedIds })
+                            onAddToPlaylist(displayedSongs.filter { it.id in selectedIds })
                             selectedIds = emptySet()
                         },
                     ) {
@@ -275,7 +363,7 @@ fun LibraryScreen(
                     androidx.compose.material3.TextButton(
                         onClick = {
                             onPlay(
-                                visibleItems.filter { it.id in selectedIds },
+                                displayedSongs.filter { it.id in selectedIds },
                                 0,
                             )
                             selectedIds = emptySet()
@@ -283,84 +371,163 @@ fun LibraryScreen(
                     ) {
                         Text(tx("Play"), color = palette.accent)
                     }
-                }
-            }
-            LazyColumn(
-                state = lazyListState,
-                modifier = Modifier.weight(1f).pointerInput(visibleItems) {
-                    var lastSelectedId: Long? = null
-                    fun selectAt(y: Float) {
-                        val itemInfo = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { item ->
-                            val itemTop = item.offset
-                            y.toInt() >= itemTop && y.toInt() < itemTop + item.size
+                } else if (tab == LibraryTab.Songs || selectedCollection != null) {
+                    FilledTonalButton(
+                        onClick = { onPlay(displayedSongs, 0) },
+                        enabled = displayedSongs.isNotEmpty(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(4.dp))
+                        Text(tx("Play all"), fontSize = 12.sp)
+                    }
+                    androidx.compose.material3.IconButton(
+                        onClick = { if (displayedSongs.isNotEmpty()) onPlay(displayedSongs.shuffled(), 0) },
+                        enabled = displayedSongs.isNotEmpty(),
+                    ) {
+                        Icon(Icons.Rounded.Shuffle, contentDescription = tx("Shuffle"), tint = palette.accent)
+                    }
+                    Box {
+                        androidx.compose.material3.IconButton(onClick = { sortMenuExpanded = true }) {
+                            Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = tx("Sort"), tint = TextPrimary)
                         }
-                        val entry = itemInfo?.index?.let(visibleItems::getOrNull)
-                        if (entry != null && entry.id != lastSelectedId) {
-                            selectedIds = selectedIds + entry.id
-                            lastSelectedId = entry.id
+                        DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
+                            listOf("Title", "Artist", "Duration", "Date added").forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(tx(option)) },
+                                    onClick = {
+                                        sortBy = option
+                                        sortMenuExpanded = false
+                                    },
+                                )
+                            }
                         }
                     }
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = { selectAt(it.y) },
-                        onDrag = { change, _ ->
-                            selectAt(change.position.y)
-                            change.consume()
-                        },
-                    )
-                },
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 2.dp,
-                    bottom = 14.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                itemsIndexed(visibleItems, key = { _, entry -> "${tab.name}:${entry.id}" }) { index, entry ->
-                    MediaRow(
-                        entry = entry,
-                        title = when (tab) {
-                            LibraryTab.Albums -> entry.displayAlbum(tx("Unknown album"))
-                            LibraryTab.Artists -> entry.displayArtist(tx("Unknown artist"))
-                            LibraryTab.Folders -> entry.libraryFolder().let { if (it == "Unknown folder") tx(it) else it }
-                            else -> entry.displayTitle(tx("Untitled media"))
-                        },
-                        subtitle = when (tab) {
-                            LibraryTab.Albums, LibraryTab.Artists, LibraryTab.Folders ->
-                                songCountLabel(songs.count { candidate ->
-                                    when (tab) {
-                                        LibraryTab.Albums -> candidate.album == entry.album
-                                        LibraryTab.Artists -> candidate.artist == entry.artist
-                                        else -> candidate.libraryFolder() == entry.libraryFolder()
-                                    }
-                                })
-                            else -> null
-                        },
-                        palette = palette,
-                        selected = entry.id in selectedIds,
-                        onPlayNext = { onPlayNext(entry) },
-                        onAddToPlaylist = { onAddToPlaylist(listOf(entry)) },
-                        onInfo = { infoEntry = entry },
-                        onClick = {
-                            if (selection || targetPlaylistId != null) {
-                                selectedIds = selectedIds.toggle(entry.id)
-                            } else if (tab == LibraryTab.Videos) {
-                                onVideo(entry)
-                            } else if (tab == LibraryTab.Artists || tab == LibraryTab.Albums || tab == LibraryTab.Folders) {
-                                val group = songs.filter { candidate ->
-                                    when (tab) {
-                                        LibraryTab.Artists -> candidate.artist == entry.artist
-                                        LibraryTab.Albums -> candidate.album == entry.album
-                                        else -> candidate.libraryFolder() == entry.libraryFolder()
-                                    }
-                                }
-                                onPlay(group, 0)
-                            } else {
-                                onPlay(visibleItems, index)
+                }
+            }
+            when {
+                tab == LibraryTab.Albums && selectedCollection == null -> {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier.weight(1f),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        items(visibleItems, key = { "album:${it.id}" }) { entry ->
+                            Column(
+                                Modifier.clip(RoundedCornerShape(18.dp)).clickable { selectedCollection = entry.album }.padding(bottom = 5.dp),
+                            ) {
+                                Artwork(entry, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)), accent = palette.accent, cornerRadius = 0.dp)
+                                Text(
+                                    entry.displayAlbum(tx("Unknown album")),
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                                )
+                                Text(
+                                    songCountLabel(songs.count { it.album == entry.album }),
+                                    color = TextMuted,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+                                )
                             }
+                        }
+                    }
+                }
+                tab == LibraryTab.Artists && selectedCollection == null -> {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        modifier = Modifier.weight(1f),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(visibleItems, key = { "artist:${it.id}" }) { entry ->
+                            Column(
+                                Modifier.clip(RoundedCornerShape(18.dp)).clickable { selectedCollection = entry.artist }.padding(horizontal = 2.dp, vertical = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Artwork(entry, Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape), accent = palette.accent, cornerRadius = 0.dp)
+                                Text(
+                                    entry.displayArtist(tx("Unknown artist")),
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 7.dp),
+                                )
+                                Text(
+                                    songCountLabel(songs.count { it.artist == entry.artist }),
+                                    color = TextMuted,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    LazyColumn(
+                        state = lazyListState,
+                        modifier = Modifier.weight(1f).pointerInput(displayedSongs) {
+                            var lastSelectedId: Long? = null
+                            fun selectAt(y: Float) {
+                                val itemInfo = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { item ->
+                                    val itemTop = item.offset
+                                    y.toInt() >= itemTop && y.toInt() < itemTop + item.size
+                                }
+                                val entry = itemInfo?.index?.let(displayedSongs::getOrNull)
+                                if (entry != null && entry.id != lastSelectedId) {
+                                    selectedIds = selectedIds + entry.id
+                                    lastSelectedId = entry.id
+                                }
+                            }
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { selectAt(it.y) },
+                                onDrag = { change, _ ->
+                                    selectAt(change.position.y)
+                                    change.consume()
+                                },
+                            )
                         },
-                        onLongClick = { selectedIds = selectedIds + entry.id },
-                    )
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        itemsIndexed(displayedSongs, key = { _, entry -> "${tab.name}:${entry.id}" }) { index, entry ->
+                            val groupedSubtitle = when (tab) {
+                                LibraryTab.Folders -> songCountLabel(songs.count { it.libraryFolder() == entry.libraryFolder() })
+                                LibraryTab.Videos -> null
+                                else -> entry.displayArtist(tx("Unknown artist"))
+                            }
+                            MediaRow(
+                                entry = entry,
+                                title = if (tab == LibraryTab.Folders) {
+                                    entry.libraryFolder().let { if (it == "Unknown folder") tx(it) else it }
+                                } else entry.displayTitle(tx("Untitled media")),
+                                subtitle = groupedSubtitle,
+                                inlineDuration = if (tab == LibraryTab.Songs || selectedCollection != null) entry.durationLabel else null,
+                                palette = palette,
+                                selected = entry.id in selectedIds,
+                                onPlayNext = { onPlayNext(entry) },
+                                onAddToPlaylist = { onAddToPlaylist(listOf(entry)) },
+                                onInfo = { infoEntry = entry },
+                                onClick = {
+                                    if (selection || targetPlaylistId != null) {
+                                        selectedIds = selectedIds.toggle(entry.id)
+                                    } else if (tab == LibraryTab.Videos) {
+                                        onVideo(entry)
+                                    } else if (tab == LibraryTab.Folders) {
+                                        onPlay(songs.filter { it.libraryFolder() == entry.libraryFolder() }, 0)
+                                    } else {
+                                        onPlay(displayedSongs, index)
+                                    }
+                                },
+                                onLongClick = { selectedIds = selectedIds + entry.id },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -442,6 +609,7 @@ private fun MediaRow(
     entry: MediaEntry,
     title: String,
     subtitle: String?,
+    inlineDuration: String? = null,
     palette: PulsePalette,
     selected: Boolean,
     onPlayNext: () -> Unit,
@@ -485,15 +653,40 @@ private fun MediaRow(
                 style = TextStyle(textDirection = TextDirection.ContentOrLtr),
             )
             Spacer(Modifier.height(3.dp))
-            Text(
-                subtitle ?: entry.displayArtist(if (entry.isVideo) tx("On this device") else tx("Unknown artist")),
-                color = TextMuted,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(textDirection = TextDirection.ContentOrLtr),
-            )
-            if (subtitle == null) {
+            if (inlineDuration != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        subtitle ?: entry.displayArtist(tx("Unknown artist")),
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = TextStyle(textDirection = TextDirection.ContentOrLtr),
+                    )
+                    Text(" · ", color = TextMuted, fontSize = 12.sp)
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            ltrIsolate(inlineDuration),
+                            color = TextMuted,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            style = TextStyle(textDirection = TextDirection.Ltr),
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    subtitle ?: entry.displayArtist(if (entry.isVideo) tx("On this device") else tx("Unknown artist")),
+                    color = TextMuted,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(textDirection = TextDirection.ContentOrLtr),
+                )
+            }
+            if (subtitle == null && inlineDuration == null) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Text(
                     ltrIsolate(entry.durationLabel),
                     color = TextMuted,
@@ -501,6 +694,7 @@ private fun MediaRow(
                     maxLines = 1,
                     style = TextStyle(textDirection = TextDirection.Ltr),
                 )
+                }
             }
         }
         if (selected) {

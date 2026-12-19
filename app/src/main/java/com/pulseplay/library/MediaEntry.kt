@@ -14,6 +14,7 @@ data class MediaEntry(
     val relativePath: String = "",
     val dataPath: String = "",
     val fileName: String = "",
+    val dateAddedSec: Long = 0L,
 ) {
     val durationLabel: String
         get() = formatClock(durationMs)

@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
@@ -33,12 +35,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,7 +52,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,11 +72,14 @@ import com.pulseplay.ui.theme.PulsePalette
 import com.pulseplay.ui.theme.PulseTheme
 import com.pulseplay.ui.theme.pulsePalette
 
+data class PlaylistSummary(val trackCount: Int, val totalDurationMs: Long)
+
 @Composable
 fun PlaylistScreen(
     modifier: Modifier = Modifier,
     playlists: List<PlaylistEntity>,
     previews: Map<Long, MediaEntry> = emptyMap(),
+    summaries: Map<Long, PlaylistSummary> = emptyMap(),
     selectedPlaylist: PlaylistEntity?,
     tracks: List<PlaylistTrackEntity>,
     errorMessage: String?,
@@ -113,7 +122,9 @@ fun PlaylistScreen(
             title = { Text(track.title) },
             text = {
                 val artist = if (isUnknownSentinel(track.artist)) tx("Unknown artist") else track.artist
-                Text("$artist\n${tx("Duration")}: ${ltrIsolate(com.pulseplay.library.formatClock(track.durationMs))}")
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Text("$artist\n${tx("Duration")}: ${ltrIsolate(com.pulseplay.library.formatClock(track.durationMs))}")
+                }
             },
             confirmButton = { TextButton(onClick = { infoTrack = null }) { Text(tx("Close")) } },
         )
@@ -217,7 +228,15 @@ fun PlaylistScreen(
                             }
                             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                                 Text(playlist.name, color = TextPrimary, fontWeight = FontWeight.Bold)
-                                Text(tx("Saved offline · tap to open"), color = TextMuted, fontSize = 12.sp)
+                                val summary = summaries[playlist.id] ?: PlaylistSummary(0, 0L)
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Text(
+                                        playlistSummaryLabel(summary.trackCount, summary.totalDurationMs, LocalArabic.current),
+                                        color = TextMuted,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                    )
+                                }
                             }
                             var menuExpanded by remember(playlist.id) { mutableStateOf(false) }
                             Box {
@@ -248,14 +267,22 @@ fun PlaylistScreen(
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tx("Back to playlists"), tint = TextPrimary)
                 }
-                Column(Modifier.weight(1f)) {
-                    Text(selectedPlaylist.name, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text("${tracks.size} ${tx("tracks · drag to reorder")}", color = TextMuted, fontSize = 12.sp)
-                }
+                Text(tx("Back to playlists"), color = TextMuted, modifier = Modifier.weight(1f))
                 IconButton(onClick = { onAddSongs(selectedPlaylist.id) }) {
                     Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = tx("Add songs"), tint = palette.accent)
                 }
             }
+            PlaylistHero(
+                title = selectedPlaylist.name,
+                tracks = tracks,
+                palette = palette,
+                onPlay = { queue ->
+                    if (queue.isNotEmpty()) onPlay(queue, 0)
+                },
+                onShuffle = { queue ->
+                    if (queue.isNotEmpty()) onPlay(queue.shuffled(), 0)
+                },
+            )
             if (tracks.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -265,6 +292,12 @@ fun PlaylistScreen(
                     }
                 }
             } else {
+                Text(
+                    tx("tracks · drag to reorder"),
+                    color = TextMuted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 22.dp, top = 7.dp, bottom = 2.dp),
+                )
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 15.dp, vertical = 8.dp),
@@ -302,6 +335,108 @@ fun PlaylistScreen(
                             accent = palette.accent,
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistHero(
+    title: String,
+    tracks: List<PlaylistTrackEntity>,
+    palette: PulsePalette,
+    onPlay: (List<MediaEntry>) -> Unit,
+    onShuffle: (List<MediaEntry>) -> Unit,
+) {
+    val queue = remember(tracks) {
+        tracks.map { track ->
+            MediaEntry(
+                id = track.mediaId,
+                uri = android.net.Uri.parse(track.uri),
+                title = track.title,
+                artist = track.artist,
+                album = "",
+                durationMs = track.durationMs,
+            )
+        }
+    }
+    val uniqueTracks = remember(queue) { queue.distinctBy(MediaEntry::id).take(4) }
+    val totalDuration = tracks.sumOf { it.durationMs }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(174.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Brush.linearGradient(listOf(palette.accent.copy(alpha = 0.26f), Surface, palette.secondary.copy(alpha = 0.14f))))
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(
+            Modifier.size(138.dp).clip(RoundedCornerShape(18.dp))
+                .background(Brush.linearGradient(listOf(palette.accent, palette.secondary))),
+        ) {
+            if (uniqueTracks.isEmpty()) {
+                Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = palette.onAccent(), modifier = Modifier.fillMaxSize(0.42f).align(Alignment.Center))
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    for (row in 0..1) {
+                        Row(Modifier.weight(1f)) {
+                            for (column in 0..1) {
+                                val index = row * 2 + column
+                                Box(Modifier.weight(1f).fillMaxSize().padding(0.5.dp)) {
+                                    val entry = uniqueTracks.getOrNull(index)
+                                    if (entry != null) {
+                                        Artwork(entry, Modifier.fillMaxSize(), accent = palette.accent, cornerRadius = 0.dp)
+                                    } else {
+                                        Box(Modifier.fillMaxSize().background(palette.elevated))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.32f)))))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+            Text(
+                title,
+                color = TextPrimary,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(5.dp))
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Text(
+                    playlistSummaryLabel(tracks.size, totalDuration, LocalArabic.current),
+                    color = TextMuted,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.height(9.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                FilledTonalButton(
+                    onClick = { onPlay(queue) },
+                    enabled = queue.isNotEmpty(),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = palette.accent, contentColor = palette.onAccent()),
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.size(3.dp))
+                    Text(tx("Play"), fontSize = 12.sp)
+                }
+                FilledTonalButton(
+                    onClick = { onShuffle(queue) },
+                    enabled = queue.isNotEmpty(),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = palette.elevated, contentColor = TextPrimary),
+                ) {
+                    Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(3.dp))
+                    Text(tx("Shuffle"), fontSize = 12.sp)
                 }
             }
         }

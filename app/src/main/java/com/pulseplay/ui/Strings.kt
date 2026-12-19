@@ -168,6 +168,55 @@ private val arabicCopy = mapOf(
     "Delete playlist" to "حذف قائمة التشغيل",
     "Delete this playlist?" to "حذف قائمة التشغيل؟",
     "This removes the playlist from this device. Audio files stay where they are." to "تُحذف القائمة من هذا الجهاز. تبقى الملفات الصوتية في مكانها.",
+    "Play all" to "تشغيل الكل",
+    "Sort" to "ترتيب",
+    "Title" to "العنوان",
+    "Date added" to "تاريخ الإضافة",
+    "Overridden by WhatsApp filter" to "متجاوز بواسطة فلتر واتساب",
+    "WhatsApp filter override" to "تجاوز فلتر واتساب",
+    "This folder is hidden by the global WhatsApp and system-clutter filter." to "هذا المجلد مخفي بواسطة الفلتر العام لواتساب وملفات النظام.",
+    "Disable global filter" to "تعطيل الفلتر العام",
+    "Appearance & Themes" to "المظهر والسمات",
+    "Library & Filters" to "المكتبة والفلاتر",
+    "Stats & Memories" to "الإحصاءات والذكريات",
+    "Backup & Privacy" to "النسخ الاحتياطي والخصوصية",
+    "Language & About" to "اللغة وحول التطبيق",
+    "Playback" to "التشغيل",
+    "Video" to "الفيديو",
+    "Search settings" to "ابحث في الإعدادات",
+    "Cover Glow" to "توهج الغلاف",
+    "Use artwork colors dynamically" to "استخدم ألوان الغلاف ديناميكياً",
+    "Choose a theme to preview" to "اختر سمة لمعاينتها",
+    "Lyrics folder" to "مجلد الكلمات",
+    "Load LRC for current track" to "تحميل ملف LRC للمقطوعة الحالية",
+    "Lyrics are ready for the current track" to "الكلمات جاهزة للمقطوعة الحالية",
+    "No track is playing" to "لا توجد مقطوعة قيد التشغيل",
+    "Playback settings are ready for a future update." to "إعدادات التشغيل جاهزة لتحديث مستقبلي.",
+    "Video settings are ready for a future update." to "إعدادات الفيديو جاهزة لتحديث مستقبلي.",
+    "Stats and listening memories are coming soon." to "الإحصاءات وذكريات الاستماع قريباً.",
+    "Local backup and privacy controls are coming soon." to "النسخ الاحتياطي المحلي وعناصر الخصوصية قريباً.",
+    "PulsePlay runs offline and reads media on this device." to "يعمل PulsePlay دون اتصال ويقرأ الوسائط على هذا الجهاز.",
+    "About PulsePlay" to "حول PulsePlay",
+    "Theme" to "السمة",
+    "Visible tracks" to "المقطوعات الظاهرة",
+    "Tracks stay on this device" to "تبقى المقطوعات على هذا الجهاز",
+    "Back to settings" to "العودة إلى الإعدادات",
+    "Lyrics folder status" to "حالة مجلد الكلمات",
+    "Folder selected" to "تم اختيار المجلد",
+    "Choose a folder for local lyrics files." to "اختر مجلداً لملفات الكلمات المحلية.",
+    "No matching settings" to "لا توجد إعدادات مطابقة",
+    "Open settings section" to "فتح قسم الإعدادات",
+    "Theme settings" to "إعدادات السمات",
+    "Library filters and folders" to "فلاتر المكتبة والمجلدات",
+    "Language" to "اللغة",
+    "Privacy" to "الخصوصية",
+    "Audio player" to "مشغل الصوت",
+    "Media library" to "مكتبة الوسائط",
+    "Artwork" to "الغلاف",
+    "Music" to "الموسيقى",
+    "track" to "مقطوعة",
+    "minute" to "دقيقة",
+    "minutes" to "دقائق",
 )
 
 @Composable
@@ -188,6 +237,31 @@ fun arabicSongCount(count: Int): String {
 
 fun englishSongCount(count: Int): String =
     if (count == 1) "1 song" else "$count songs"
+
+fun playlistSummaryLabel(count: Int, durationMs: Long, arabic: Boolean): String {
+    val tracks = abs(count)
+    val minutes = ((durationMs.coerceAtLeast(0L) + 30_000L) / 60_000L).toInt()
+    if (!arabic) {
+        val trackLabel = if (tracks == 1) "track" else "tracks"
+        val minuteLabel = if (minutes == 1) "min" else "min"
+        return "$tracks $trackLabel · ${ltrIsolate("$minutes $minuteLabel")}"
+    }
+    val trackLabel = when {
+        tracks == 0 -> "مقطوعات"
+        tracks == 1 -> "مقطوعة"
+        tracks == 2 -> "مقطوعتان"
+        tracks in 3..10 -> "مقطوعات"
+        else -> "مقطوعة"
+    }
+    val minuteLabel = when {
+        minutes == 0 -> "دقائق"
+        minutes == 1 -> "دقيقة"
+        minutes == 2 -> "دقيقتان"
+        minutes in 3..10 -> "دقائق"
+        else -> "دقيقة"
+    }
+    return "${ltrIsolate("$tracks")} $trackLabel · ${ltrIsolate("$minutes")} $minuteLabel"
+}
 
 @Composable
 fun songCountLabel(count: Int): String =

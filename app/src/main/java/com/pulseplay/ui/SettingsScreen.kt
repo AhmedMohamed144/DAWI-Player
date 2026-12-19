@@ -1,0 +1,575 @@
+package com.pulseplay.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.pulseplay.ui.theme.Elevated
+import com.pulseplay.ui.theme.Ink
+import com.pulseplay.ui.theme.PulsePalette
+import com.pulseplay.ui.theme.PulseTheme
+import com.pulseplay.ui.theme.Surface
+import com.pulseplay.ui.theme.TextMuted
+import com.pulseplay.ui.theme.TextPrimary
+import com.pulseplay.ui.theme.pulsePalette
+import kotlin.math.roundToInt
+
+enum class SettingsSection(val title: String) {
+    Appearance("Appearance & Themes"),
+    Library("Library & Filters"),
+    Lyrics("Lyrics"),
+    Playback("Playback"),
+    Video("Video"),
+    Stats("Stats & Memories"),
+    Backup("Backup & Privacy"),
+    Language("Language & About"),
+}
+
+private data class SettingsSearchEntry(
+    val section: SettingsSection,
+    val keywords: List<String>,
+)
+
+private val settingsSearchRegistry = listOf(
+    SettingsSearchEntry(SettingsSection.Appearance, listOf("Appearance & Themes", "المظهر والسمات", "appearance", "themes", "theme", "cover glow", "artwork", "المظهر", "السمات", "السمة", "الغلاف")),
+    SettingsSearchEntry(SettingsSection.Library, listOf("Library & Filters", "المكتبة والفلاتر", "library", "filters", "folders", "duration", "whatsapp", "telegram", "المكتبة", "الفلاتر", "المجلدات", "المدة", "واتساب")),
+    SettingsSearchEntry(SettingsSection.Lyrics, listOf("Lyrics", "الكلمات", "lyrics", "lrc", "folder", "الكلمات", "مجلد")),
+    SettingsSearchEntry(SettingsSection.Playback, listOf("Playback", "التشغيل", "playback", "player", "audio", "التشغيل", "المشغل", "الصوت")),
+    SettingsSearchEntry(SettingsSection.Video, listOf("Video", "الفيديو", "video", "pip", "الفيديو")),
+    SettingsSearchEntry(SettingsSection.Stats, listOf("Stats & Memories", "الإحصاءات والذكريات", "stats", "memories", "listening", "الإحصاءات", "الذكريات", "الاستماع")),
+    SettingsSearchEntry(SettingsSection.Backup, listOf("Backup & Privacy", "النسخ الاحتياطي والخصوصية", "backup", "privacy", "offline", "النسخ الاحتياطي", "الخصوصية", "دون اتصال")),
+    SettingsSearchEntry(SettingsSection.Language, listOf("Language & About", "اللغة وحول التطبيق", "language", "about", "english", "arabic", "اللغة", "حول", "العربية", "الإنجليزية")),
+)
+
+@Composable
+fun SettingsScreen(
+    section: SettingsSection?,
+    onBack: () -> Unit,
+    onNavigate: (SettingsSection) -> Unit,
+    palette: PulsePalette,
+    theme: PulseTheme,
+    coverAccent: Color,
+    onThemeChange: (PulseTheme) -> Unit,
+    blurredBackdrop: Boolean,
+    onBlurredBackdropChange: (Boolean) -> Unit,
+    minAudioSeconds: Int,
+    onMinAudioSecondsChange: (Int) -> Unit,
+    excludeWhatsApp: Boolean,
+    onExcludeWhatsAppChange: (Boolean) -> Unit,
+    excludeTelegram: Boolean,
+    onExcludeTelegramChange: (Boolean) -> Unit,
+    hideWhatsAppVideos: Boolean,
+    onHideWhatsAppVideosChange: (Boolean) -> Unit,
+    folderCounts: Map<String, Int>,
+    hiddenFolders: Set<String>,
+    overriddenFolders: Set<String>,
+    onFolderVisibilityChange: (String, Boolean) -> Unit,
+    onDisableWhatsAppFilter: () -> Unit,
+    visibleTrackCount: Int,
+    lyricsFolderConfigured: Boolean,
+    onSetLyricsFolder: () -> Unit,
+    onRescan: () -> Unit,
+    lyricsStatus: String,
+    onLoadLyrics: () -> Unit,
+    arabicLanguage: Boolean,
+    onArabicLanguageChange: (Boolean) -> Unit,
+) {
+    var search by remember { mutableStateOf("") }
+    var showOverrideDialog by remember { mutableStateOf(false) }
+
+    showOverrideDialog.takeIf { it }?.let {
+        AlertDialog(
+            onDismissRequest = { showOverrideDialog = false },
+            title = { Text(tx("WhatsApp filter override")) },
+            text = { Text(tx("This folder is hidden by the global WhatsApp and system-clutter filter.")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDisableWhatsAppFilter()
+                    showOverrideDialog = false
+                }) { Text(tx("Disable global filter")) }
+            },
+            dismissButton = { TextButton(onClick = { showOverrideDialog = false }) { Text(tx("Cancel")) } },
+        )
+    }
+
+    Column(Modifier.fillMaxSize().background(palette.background)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tx("Back"), tint = TextPrimary)
+            }
+            Text(
+                tx(section?.title ?: "Settings"),
+                color = TextPrimary,
+                fontSize = 21.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        if (section == null) {
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                singleLine = true,
+                placeholder = { Text(tx("Search settings")) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            )
+            val matches = remember(search) {
+                if (search.isBlank()) SettingsSection.entries.toList()
+                else settingsSearchRegistry.filter { entry ->
+                    entry.keywords.any { it.contains(search.trim(), ignoreCase = true) }
+                }.map(SettingsSearchEntry::section)
+            }
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                if (matches.isEmpty()) {
+                    Text(tx("No matching settings"), color = TextMuted, modifier = Modifier.padding(12.dp))
+                }
+                matches.forEach { item ->
+                    SettingsGroupRow(
+                        section = item,
+                        status = sectionStatus(
+                            item,
+                            theme,
+                            visibleTrackCount,
+                            lyricsFolderConfigured,
+                            arabicLanguage,
+                        ),
+                        palette = palette,
+                        onClick = { onNavigate(item) },
+                    )
+                }
+            }
+            return@Column
+        }
+
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            when (section) {
+                SettingsSection.Appearance -> {
+                    Text(tx("Choose a theme to preview"), color = TextMuted, fontSize = 13.sp)
+                    PulseTheme.entries.toList().chunked(2).forEach { pair ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            pair.forEach { option ->
+                                ThemeOptionCard(
+                                    option = option,
+                                    optionPalette = pulsePalette(option, if (option == PulseTheme.CoverGlow) coverAccent else null),
+                                    selected = option == theme,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { onThemeChange(option) },
+                                )
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    SettingsToggleRow(
+                        label = tx("Cover Glow"),
+                        subtitle = tx("Use artwork colors dynamically"),
+                        checked = theme == PulseTheme.CoverGlow,
+                        accent = palette.accent,
+                        onCheckedChange = { enabled ->
+                            onThemeChange(if (enabled) PulseTheme.CoverGlow else PulseTheme.AmoledMint)
+                        },
+                    )
+                    SettingsToggleRow(
+                        label = tx("Blurred artwork backdrop"),
+                        checked = blurredBackdrop,
+                        accent = palette.accent,
+                        onCheckedChange = onBlurredBackdropChange,
+                    )
+                }
+                SettingsSection.Library -> {
+                    Text(tx("Minimum audio duration"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            if (minAudioSeconds == 0) tx("Off") else ltrIsolate("${minAudioSeconds}s"),
+                            color = TextMuted,
+                            fontSize = 13.sp,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(0, 15, 30, 60, 90, 120).forEach { seconds ->
+                            val label = if (seconds == 0) tx("Off") else ltrIsolate("${seconds}s")
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(
+                                    label,
+                                    color = if (minAudioSeconds == seconds) palette.onAccent() else TextPrimary,
+                                    modifier = Modifier.clip(CircleShape)
+                                        .background(if (minAudioSeconds == seconds) palette.accent else Elevated)
+                                        .clickable { onMinAudioSecondsChange(seconds) }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
+                    }
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        DurationCanvasSlider(minAudioSeconds, onMinAudioSecondsChange, palette.accent)
+                    }
+                    SettingsToggleRow(
+                        label = tx("Exclude WhatsApp & system clutter"),
+                        subtitle = tx("Hide voice notes, ringtones, alarms, and notification sounds."),
+                        checked = excludeWhatsApp,
+                        accent = palette.accent,
+                        onCheckedChange = onExcludeWhatsAppChange,
+                    )
+                    SettingsToggleRow(
+                        label = tx("Exclude Telegram audio"),
+                        subtitle = tx("Hide Telegram voice messages and audio files."),
+                        checked = excludeTelegram,
+                        accent = palette.accent,
+                        onCheckedChange = onExcludeTelegramChange,
+                    )
+                    SettingsToggleRow(
+                        label = tx("Hide WhatsApp Videos"),
+                        checked = hideWhatsAppVideos,
+                        accent = palette.accent,
+                        onCheckedChange = onHideWhatsAppVideosChange,
+                    )
+                    Text(tx("Folder manager"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    folderCounts.forEach { (folder, count) ->
+                        val display = if (folder == "Unknown folder") tx(folder) else folder
+                        val overridden = folder in overriddenFolders
+                        if (overridden) {
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                    .background(Surface).clickable {
+                                        showOverrideDialog = true
+                                    }.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("$display · $count", color = TextPrimary, fontSize = 13.sp)
+                                    Row(
+                                        Modifier.padding(top = 4.dp).clip(CircleShape)
+                                            .background(Elevated).padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = TextMuted, modifier = Modifier.size(13.dp))
+                                        Text(tx("Overridden by WhatsApp filter"), color = TextMuted, fontSize = 10.sp)
+                                    }
+                                }
+                                Switch(
+                                    checked = folder !in hiddenFolders,
+                                    onCheckedChange = null,
+                                    enabled = false,
+                                    colors = SwitchDefaults.colors(disabledCheckedThumbColor = palette.accent),
+                                )
+                            }
+                        } else {
+                            SettingsToggleRow(
+                                label = "$display · $count",
+                                checked = folder !in hiddenFolders,
+                                accent = palette.accent,
+                                onCheckedChange = { onFolderVisibilityChange(folder, it) },
+                            )
+                        }
+                    }
+                    OutlinedButton(onClick = onRescan, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.LibraryMusic, contentDescription = null)
+                        Spacer(Modifier.size(8.dp))
+                        Text(tx("Rescan Library"))
+                    }
+                }
+                SettingsSection.Lyrics -> {
+                    ActionRow(
+                        title = tx(if (lyricsFolderConfigured) "Lyrics folder ready" else "Set Lyrics Folder"),
+                        subtitle = if (lyricsFolderConfigured) tx("Folder selected") else tx("Choose a folder for local lyrics files."),
+                        icon = Icons.Rounded.Folder,
+                        palette = palette,
+                        onClick = onSetLyricsFolder,
+                    )
+                    Text(tx("Lyrics folder status") + ": ${tx(lyricsStatus)}", color = TextMuted, fontSize = 12.sp)
+                    ActionRow(
+                        title = tx("Load LRC for current track"),
+                        subtitle = tx(lyricsStatus),
+                        icon = Icons.Rounded.LibraryMusic,
+                        palette = palette,
+                        onClick = onLoadLyrics,
+                    )
+                }
+                SettingsSection.Playback -> PlaceholderPanel("Playback settings are ready for a future update.", Icons.AutoMirrored.Rounded.PlaylistPlay, palette)
+                SettingsSection.Video -> PlaceholderPanel("Video settings are ready for a future update.", Icons.Rounded.Movie, palette)
+                SettingsSection.Stats -> PlaceholderPanel("Stats and listening memories are coming soon.", Icons.AutoMirrored.Rounded.ShowChart, palette)
+                SettingsSection.Backup -> PlaceholderPanel("Local backup and privacy controls are coming soon.", Icons.Rounded.PrivacyTip, palette)
+                SettingsSection.Language -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        listOf(false to "English", true to "العربية").forEach { (arabic, label) ->
+                            Text(
+                                tx(label),
+                                color = if (arabic == arabicLanguage) palette.onAccent() else TextPrimary,
+                                modifier = Modifier.clip(CircleShape)
+                                    .background(if (arabic == arabicLanguage) palette.accent else Elevated)
+                                    .clickable { onArabicLanguageChange(arabic) }
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
+                    PlaceholderPanel("PulsePlay runs offline and reads media on this device.", Icons.Rounded.Info, palette)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroupRow(
+    section: SettingsSection,
+    status: String,
+    palette: PulsePalette,
+    onClick: () -> Unit,
+) {
+    val icon = when (section) {
+        SettingsSection.Appearance -> Icons.Rounded.Palette
+        SettingsSection.Library -> Icons.Rounded.Folder
+        SettingsSection.Lyrics -> Icons.Rounded.Settings
+        SettingsSection.Playback -> Icons.Rounded.Equalizer
+        SettingsSection.Video -> Icons.Rounded.Movie
+        SettingsSection.Stats -> Icons.AutoMirrored.Rounded.ShowChart
+        SettingsSection.Backup -> Icons.Rounded.PrivacyTip
+        SettingsSection.Language -> Icons.Rounded.Language
+    }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Surface)
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Elevated),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = palette.accent)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(tx(section.title), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Text(status, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = tx("Open settings section"), tint = TextMuted)
+    }
+}
+
+@Composable
+private fun sectionStatus(
+    section: SettingsSection,
+    theme: PulseTheme,
+    visibleTrackCount: Int,
+    lyricsFolderConfigured: Boolean,
+    arabicLanguage: Boolean,
+): String = when (section) {
+    SettingsSection.Appearance -> "${tx("Theme")}: ${tx(theme.title)}"
+    SettingsSection.Library -> "${tx("Visible tracks")}: ${ltrIsolate("$visibleTrackCount")}"
+    SettingsSection.Lyrics -> tx(if (lyricsFolderConfigured) "Lyrics folder ready" else "No lyrics folder")
+    SettingsSection.Playback -> tx("Audio player")
+    SettingsSection.Video -> tx("Video")
+    SettingsSection.Stats -> tx("Stats and listening memories are coming soon.")
+    SettingsSection.Backup -> tx("Tracks stay on this device")
+    SettingsSection.Language -> tx(if (arabicLanguage) "العربية" else "English")
+}
+
+@Composable
+private fun ThemeOptionCard(
+    option: PulseTheme,
+    optionPalette: PulsePalette,
+    selected: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val foreground = if (optionPalette.isLight) Color(0xFF1B1E22) else Color.White
+    Box(
+        modifier.height(124.dp).clip(RoundedCornerShape(18.dp))
+            .border(if (selected) 2.dp else 1.dp, if (selected) optionPalette.accent else Color.White.copy(alpha = 0.1f), RoundedCornerShape(18.dp))
+            .background(Brush.linearGradient(listOf(optionPalette.background, optionPalette.secondary.copy(alpha = 0.76f), optionPalette.accent.copy(alpha = 0.4f))))
+            .clickable(onClick = onClick).padding(12.dp),
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            Text(tx(option.title), color = foreground, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(25.dp).clip(CircleShape).background(optionPalette.accent), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, tint = optionPalette.onAccent(), modifier = Modifier.size(15.dp))
+                }
+                Spacer(Modifier.size(9.dp))
+                Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(foreground.copy(alpha = 0.2f))) {
+                    Box(Modifier.fillMaxWidth(0.65f).height(5.dp).clip(CircleShape).background(optionPalette.accent))
+                }
+            }
+        }
+        if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = optionPalette.accent, modifier = Modifier.align(Alignment.TopEnd).size(18.dp))
+    }
+}
+
+@Composable
+private fun DurationCanvasSlider(
+    value: Int,
+    onValueChange: (Int) -> Unit,
+    accent: Color,
+) {
+    Canvas(
+        Modifier.fillMaxWidth().height(40.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { point ->
+                    onValueChange((point.x / size.width * 24f).roundToInt().times(5).coerceIn(0, 120))
+                }
+            }
+            .pointerInput(Unit) {
+                detectDragGestures { change, _ ->
+                    val seconds = (change.position.x / size.width * 120f).roundToInt()
+                    onValueChange(((seconds / 5f).roundToInt() * 5).coerceIn(0, 120))
+                    change.consume()
+                }
+            },
+    ) {
+        val cy = size.height / 2f
+        val thumbX = size.width * (value.coerceIn(0, 120) / 120f)
+        val track = 4.dp.toPx()
+        drawLine(Color.White.copy(alpha = 0.15f), Offset(0f, cy), Offset(size.width, cy), track, StrokeCap.Round)
+        drawLine(accent, Offset(0f, cy), Offset(thumbX, cy), track, StrokeCap.Round)
+        drawCircle(accent, 7.dp.toPx(), Offset(thumbX, cy))
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    label: String,
+    subtitle: String? = null,
+    checked: Boolean,
+    accent: Color,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            if (subtitle != null) Text(subtitle, color = TextMuted, fontSize = 11.sp)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(checkedThumbColor = paletteOn(accent), checkedTrackColor = accent),
+        )
+    }
+}
+
+private fun paletteOn(accent: Color): Color {
+    val luminance = accent.red * 0.299f + accent.green * 0.587f + accent.blue * 0.114f
+    return if (luminance > 0.64f) Ink else Color.White
+}
+
+@Composable
+private fun ActionRow(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    palette: PulsePalette,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Surface)
+            .clickable(onClick = onClick).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = palette.accent)
+        Column(Modifier.weight(1f)) {
+            Text(title, color = TextPrimary, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = TextMuted, fontSize = 12.sp)
+        }
+        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = TextMuted)
+    }
+}
+
+@Composable
+private fun PlaceholderPanel(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    palette: PulsePalette,
+) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Surface).padding(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(30.dp))
+        Text(tx(text), color = TextMuted)
+    }
+}
