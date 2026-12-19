@@ -16,8 +16,11 @@ import java.io.File
         TrackStatsEntity::class,
         LyricsCacheEntity::class,
         EqProfileEntity::class,
+        TrackOverrideEntity::class,
+        AlbumOverrideEntity::class,
+        TrackBookmarkEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class PulsePlayDatabase : RoomDatabase() {
@@ -35,7 +38,7 @@ abstract class PulsePlayDatabase : RoomDatabase() {
                     appContext,
                     PulsePlayDatabase::class.java,
                     "pulseplay.db",
-                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
             }
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -50,16 +53,31 @@ abstract class PulsePlayDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `track_overrides` (`mediaKey` TEXT NOT NULL, `customTitle` TEXT, `customArtist` TEXT, `customAlbum` TEXT, `customCoverPath` TEXT, `isHidden` INTEGER NOT NULL DEFAULT 0, `categoryOverride` TEXT, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`mediaKey`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `album_overrides` (`albumKey` TEXT NOT NULL, `customCoverPath` TEXT, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`albumKey`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `track_bookmarks` (`mediaKey` TEXT NOT NULL, `resumePositionMs` INTEGER NOT NULL, `abLoopStartMs` INTEGER, `abLoopEndMs` INTEGER, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`mediaKey`))",
+                )
+            }
+        }
+
         private fun backupWalFiles(context: Context) {
             val db = context.getDatabasePath("pulseplay.db")
             if (!db.exists()) return
-            val backup = File(context.filesDir, "backup").apply { mkdirs() }
-            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+            val backup = File(context.filesDir, "backup")
+            if (!backup.isDirectory && !backup.mkdirs()) {
+                throw java.io.IOException("The database backup folder could not be created.")
+            }
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss-SSS", java.util.Locale.US).format(java.util.Date())
             listOf(db, File(db.path + "-wal"), File(db.path + "-shm")).forEach { source ->
                 if (!source.exists()) return@forEach
-                runCatching {
-                    source.copyTo(File(backup, "${source.name}-$stamp"), overwrite = false)
-                }
+                source.copyTo(File(backup, "${source.name}-$stamp"), overwrite = false)
             }
         }
     }

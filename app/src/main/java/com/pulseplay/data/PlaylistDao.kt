@@ -43,6 +43,34 @@ interface PlaylistDao {
 
     @Query("SELECT * FROM lyrics_cache WHERE mediaKey = :mediaKey")
     suspend fun getLyricsCache(mediaKey: String): LyricsCacheEntity?
+
+    @Query("SELECT * FROM lyrics_cache")
+    suspend fun getAllLyricsCache(): List<LyricsCacheEntity>
+
+    @Query("DELETE FROM lyrics_cache WHERE mediaKey = :mediaKey AND source = 'manual'")
+    suspend fun deleteManualLyrics(mediaKey: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTrackOverride(override: TrackOverrideEntity)
+
+    @Query("SELECT * FROM track_overrides WHERE mediaKey = :mediaKey")
+    suspend fun getTrackOverride(mediaKey: String): TrackOverrideEntity?
+
+    @Query("SELECT * FROM track_overrides")
+    suspend fun getAllTrackOverrides(): List<TrackOverrideEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAlbumOverride(override: AlbumOverrideEntity)
+
+    @Query("SELECT * FROM album_overrides WHERE albumKey = :albumKey")
+    suspend fun getAlbumOverride(albumKey: String): AlbumOverrideEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTrackBookmark(bookmark: TrackBookmarkEntity)
+
+    @Query("SELECT * FROM track_bookmarks WHERE mediaKey = :mediaKey")
+    suspend fun getTrackBookmark(mediaKey: String): TrackBookmarkEntity?
+
     @Query("SELECT * FROM playlists ORDER BY createdAt DESC")
     fun observePlaylists(): Flow<List<PlaylistEntity>>
 

@@ -4,14 +4,16 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloat
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.Modifier
@@ -22,22 +24,29 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.ExperimentalFoundationApi
+import com.pulseplay.ui.theme.PulsePalette
+import com.pulseplay.ui.theme.pulsePalette
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
 fun DawiCompanionLogo(
     isPlaying: Boolean,
+    palette: PulsePalette = pulsePalette(com.pulseplay.ui.theme.PulseTheme.DawiMidnight),
     modifier: Modifier = Modifier,
     onLongPress: () -> Unit = {},
 ) {
     val haptics = LocalHapticFeedback.current
     var pulseId by remember { mutableIntStateOf(0) }
-    val ripple = remember { Animatable(0f) }
+    var rippleProgress by remember { mutableFloatStateOf(1f) }
     LaunchedEffect(pulseId) {
         if (pulseId > 0) {
-            ripple.snapTo(0f)
-            ripple.animateTo(1f, tween(560))
+            animate(0f, 1f, animationSpec = tween(560)) { value, _ ->
+                rippleProgress = value
+            }
         }
+    }
+    DisposableEffect(Unit) {
+        onDispose { rippleProgress = 1f }
     }
     val transition = rememberInfiniteTransition(label = "DAWI companion")
     val motion by transition.animateFloat(
@@ -65,15 +74,15 @@ fun DawiCompanionLogo(
         val stroke = size.minDimension * 0.105f
         val eased = motion * motion * (3f - 2f * motion)
         val pausedAlpha = if (isPlaying) 1f else 0.72f + 0.12f * eased
-        val mint = Color(0xFF2FF5A8).copy(alpha = pausedAlpha)
-        val lavender = Color(0xFFA88BFA).copy(alpha = pausedAlpha)
-        if (ripple.value < 1f) {
+        val mint = palette.primary.copy(alpha = pausedAlpha)
+        val lavender = palette.secondary.copy(alpha = pausedAlpha)
+        if (rippleProgress < 1f) {
             drawCircle(
                 color = mint,
-                radius = size.minDimension * (0.22f + 0.72f * ripple.value),
+                radius = size.minDimension * (0.22f + 0.72f * rippleProgress),
                 center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f),
                 style = Stroke(stroke * 0.55f),
-                alpha = (1f - ripple.value) * 0.8f,
+                alpha = (1f - rippleProgress) * 0.8f,
             )
         }
 

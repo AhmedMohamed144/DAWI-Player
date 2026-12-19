@@ -51,6 +51,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -78,6 +79,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pulseplay.library.MediaEntry
+import com.pulseplay.library.SmartCategory
 import com.pulseplay.ui.theme.PulsePalette
 import com.pulseplay.ui.theme.PulseTheme
 import com.pulseplay.ui.theme.pulsePalette
@@ -173,7 +175,7 @@ fun LibraryHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                DawiCompanionLogo(isPlaying = state.isPlaying, onLongPress = detectSong)
+                DawiCompanionLogo(isPlaying = state.isPlaying, palette = state.palette, onLongPress = detectSong)
                 Column {
                     Text(
                         "DAWI",
@@ -278,6 +280,8 @@ data class LibraryScreenState(
     val errorMessage: String?,
     val targetPlaylistId: Long?,
     val palette: PulsePalette,
+    val mediaCategories: Map<Long, SmartCategory> = emptyMap(),
+    val lyricBadges: Map<Long, String> = emptyMap(),
 )
 
 data class LibraryScreenCallbacks(
@@ -295,6 +299,7 @@ private data class MediaRowState(
     val inlineDuration: String?,
     val palette: PulsePalette,
     val selected: Boolean,
+    val lyricBadge: String?,
 )
 
 private data class MediaRowCallbacks(
@@ -319,6 +324,8 @@ fun LibraryScreen(
     val errorMessage = state.errorMessage
     val targetPlaylistId = state.targetPlaylistId
     val palette = state.palette
+    val mediaCategories = state.mediaCategories
+    val lyricBadges = state.lyricBadges
     val onRequestPermission = callbacks.onRequestPermission
     val onPlay = callbacks.onPlay
     val onPlayNext = callbacks.onPlayNext
@@ -328,6 +335,7 @@ fun LibraryScreen(
     var selectedCollection by remember(tab) { mutableStateOf<String?>(null) }
     var sortBy by remember { mutableStateOf("Title") }
     var sortMenuExpanded by remember { mutableStateOf(false) }
+    var categoryFilter by remember(tab) { mutableStateOf<SmartCategory?>(null) }
     val visibleItems = remember(tab, songs, videos, query, sortBy) {
         val source = if (tab == LibraryTab.Videos) videos else songs
         val filtered = if (query.isBlank()) source else source.filter {
@@ -368,7 +376,11 @@ fun LibraryScreen(
                 entry.album.contains(query, ignoreCase = true))
         }.sortedBy { it.title.lowercase() }
     }
-    val displayedSongs = if (selectedCollection != null) collectionTracks else visibleItems
+    val categorizedItems = remember(visibleItems, mediaCategories, categoryFilter, tab) {
+        if (tab != LibraryTab.Songs || categoryFilter == null) visibleItems
+        else visibleItems.filter { mediaCategories[it.id] == categoryFilter }
+    }
+    val displayedSongs = if (selectedCollection != null) collectionTracks else categorizedItems
 
     infoEntry?.let { entry ->
         AlertDialog(
@@ -465,7 +477,7 @@ fun LibraryScreen(
                     )
                 } else {
                     Text(
-                        if (selection) "${selectedIds.size} ${tx("selected")}" else "${visibleItems.size} ${tx(tab.label).lowercase()}",
+                        if (selection) "${selectedIds.size} ${tx("selected")}" else "${displayedSongs.size} ${tx(tab.label).lowercase()}",
                         color = TextMuted,
                         fontSize = 13.sp,
                         modifier = Modifier.weight(1f),
@@ -530,6 +542,25 @@ fun LibraryScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+            if (tab == LibraryTab.Songs && selectedCollection == null) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    listOf(
+                        null to "All",
+                        SmartCategory.MUSIC to "Music",
+                        SmartCategory.QURAN to "Quran",
+                        SmartCategory.PODCAST to "Podcasts",
+                    ).forEach { (category, label) ->
+                        FilterChip(
+                            selected = categoryFilter == category,
+                            onClick = { categoryFilter = category },
+                            label = { Text(tx(label), fontSize = 11.sp) },
+                        )
                     }
                 }
             }
@@ -639,6 +670,7 @@ fun LibraryScreen(
                                     inlineDuration = if (tab == LibraryTab.Songs || selectedCollection != null) entry.durationLabel else null,
                                     palette = palette,
                                     selected = entry.id in selectedIds,
+                                    lyricBadge = lyricBadges[entry.id],
                                 ),
                                 callbacks = MediaRowCallbacks(
                                     onPlayNext = { onPlayNext(entry) },
@@ -747,6 +779,7 @@ private fun MediaRow(
     val inlineDuration = state.inlineDuration
     val palette = state.palette
     val selected = state.selected
+    val lyricBadge = state.lyricBadge
     val onPlayNext = callbacks.onPlayNext
     val onAddToPlaylist = callbacks.onAddToPlaylist
     val onInfo = callbacks.onInfo
@@ -799,6 +832,18 @@ private fun MediaRow(
                             modifier = Modifier.weight(1f, fill = false),
                             style = TextStyle(textDirection = TextDirection.ContentOrLtr),
                         )
+                        if (lyricBadge != null) {
+                            Text(
+                                tx(lyricBadge),
+                                color = palette.primary,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                modifier = Modifier.clip(CircleShape)
+                                    .background(palette.primary.copy(alpha = 0.12f))
+                                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                            )
+                        }
                         Text(" · ", color = TextMuted, fontSize = 12.sp)
                         Text(
                             ltrIsolate(inlineDuration),

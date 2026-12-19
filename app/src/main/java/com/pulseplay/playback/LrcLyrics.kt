@@ -27,6 +27,14 @@ data class ResolvedLyrics(
 object LrcLyrics {
     private val timestamp = Regex("""\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?]""")
 
+    fun formatTimestamp(timeMs: Long): String {
+        val centiseconds = timeMs.coerceAtLeast(0L) / 10L
+        val minutes = centiseconds / 6_000L
+        val seconds = centiseconds / 100L % 60L
+        val fraction = centiseconds % 100L
+        return "[%02d:%02d.%02d]".format(java.util.Locale.US, minutes, seconds, fraction)
+    }
+
     fun parse(source: String): List<LyricLine> = source.lineSequence()
         .flatMap { line ->
             val matches = timestamp.findAll(line).toList()
@@ -44,6 +52,9 @@ object LrcLyrics {
         }
         .sortedBy(LyricLine::timeMs)
         .toList()
+
+    fun parseManual(source: String): List<LyricLine> =
+        parse(source).ifEmpty { plainLines(source) }
 
     fun activeLine(lines: List<LyricLine>, positionMs: Long): Int {
         if (lines.isEmpty()) return 0

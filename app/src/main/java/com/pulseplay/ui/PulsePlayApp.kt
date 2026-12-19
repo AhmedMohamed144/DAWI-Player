@@ -5,6 +5,7 @@ package com.pulseplay.ui
 import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
+import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.os.Build
@@ -110,6 +111,11 @@ import com.pulseplay.data.PlaylistRepository
 import com.pulseplay.data.PlaylistTrackEntity
 import com.pulseplay.data.PulsePlayDatabase
 import com.pulseplay.data.TrackStatsEntity
+import com.pulseplay.data.LyricsCacheEntity
+import com.pulseplay.data.TrackBookmarkEntity
+import com.pulseplay.data.TrackOverrideEntity
+import com.pulseplay.library.SmartCategory
+import com.pulseplay.library.SmartClassifier
 import com.pulseplay.data.SmartPlaylistRules
 import com.pulseplay.data.StatsSnapshot
 import com.pulseplay.data.ListeningRow
@@ -136,6 +142,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -225,9 +232,16 @@ fun PulsePlayApp() {
     }
     val statsRepository = remember(context) { StatsRepository(context) }
     var allTrackStats by remember { mutableStateOf<List<TrackStatsEntity>>(emptyList()) }
+    var currentBookmark by remember { mutableStateOf<TrackBookmarkEntity?>(null) }
     val playlists by playlistRepository.observePlaylists().collectAsState(initial = emptyList())
     var playlistPreviews by remember { mutableStateOf<Map<Long, MediaEntry>>(emptyMap()) }
+    var playlistTrackPreviews by remember { mutableStateOf<Map<Long, List<String>>>(emptyMap()) }
     var playlistSummaries by remember { mutableStateOf<Map<Long, PlaylistSummary>>(emptyMap()) }
+    var groupedPlaylistMediaIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var quranSuggestionDismissed by remember { mutableStateOf(false) }
+    var trackOverrides by remember { mutableStateOf(emptyList<TrackOverrideEntity>()) }
+    var mediaCategories by remember { mutableStateOf<Map<Long, SmartCategory>>(emptyMap()) }
+    var lyricBadges by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
     LaunchedEffect(playlists) {
         val playlistContents = withContext(Dispatchers.IO) {
             playlists.map { playlist ->
@@ -246,6 +260,10 @@ fun PulsePlayApp() {
                 durationMs = first.durationMs,
             )
         }.toMap()
+        playlistTrackPreviews = playlistContents.associate { (playlistId, entries) ->
+            playlistId to entries.take(2).map(PlaylistTrackEntity::title)
+        }
+        groupedPlaylistMediaIds = playlistContents.flatMap { (_, entries) -> entries.map(PlaylistTrackEntity::mediaId) }.toSet()
         playlistSummaries = playlistContents.associate { (playlistId, entries) ->
             playlistId to PlaylistSummary(entries.size, entries.sumOf { it.durationMs })
         }
@@ -283,8 +301,35 @@ fun PulsePlayApp() {
             hiddenFolders = hiddenFolders,
         )
     }
-    val songs = remember(allSongs, libraryFilter) { allSongs.filter { it.passesLibrary(libraryFilter) } }
+    val songs = remember(allSongs, libraryFilter, trackOverrides) {
+        val hiddenMediaKeys = trackOverrides.asSequence()
+            .filter(TrackOverrideEntity::isHidden)
+            .map(TrackOverrideEntity::mediaKey)
+            .toSet()
+        allSongs.filter { it.passesLibrary(libraryFilter) && it.mediaKey !in hiddenMediaKeys }
+    }
     val videos = remember(allVideos, libraryFilter) { allVideos.filter { it.passesLibrary(libraryFilter) } }
+    LaunchedEffect(allSongs, trackOverrides) {
+        val source = allSongs
+        val overrides = trackOverrides.associateBy { it.mediaKey }
+        mediaCategories = withContext(Dispatchers.Default) {
+            source.associate { entry ->
+                entry.id to SmartClassifier.classify(
+                    title = entry.title,
+                    artist = entry.artist,
+                    album = entry.album,
+                    durationMs = entry.durationMs,
+                    categoryOverride = overrides[entry.mediaKey]?.categoryOverride,
+                )
+            }
+        }
+    }
+    val quranSuggestions = remember(songs, mediaCategories, groupedPlaylistMediaIds) {
+        songs.filter { entry ->
+            mediaCategories[entry.id] == SmartCategory.QURAN && entry.id !in groupedPlaylistMediaIds
+        }
+    }
+    val currentCategory = currentEntry?.let { mediaCategories[it.id] } ?: SmartCategory.MUSIC
     val smartPlaylists = remember(allTrackStats, songs) {
         val now = System.currentTimeMillis()
         fun entries(stats: List<TrackStatsEntity>): List<MediaEntry> {
@@ -363,12 +408,28 @@ fun PulsePlayApp() {
                     if (parsed.isEmpty()) {
                         controllerError = "No timestamped lyrics were found in that .lrc file."
                     } else {
+                        currentEntry?.let { entry ->
+                            withContext(Dispatchers.IO) {
+                                LrcLyrics.saveManual(context, entry.id, source)
+                                PulsePlayDatabase.get(context).playlistDao().insertLyricsCache(
+                                    LyricsCacheEntity(
+                                        mediaKey = entry.mediaKey,
+                                        queryHash = "",
+                                        source = "manual",
+                                        syncedLrc = source,
+                                        matchScore = 1f,
+                                        fetchedAt = System.currentTimeMillis(),
+                                        isNegative = false,
+                                    ),
+                                )
+                            }
+                            lyricsCache[entry.id] = ResolvedLyrics(parsed, LyricOrigin.Manual)
+                            lyricBadges = lyricBadges + (
+                                entry.id to if (parsed.all { it.timeMs >= 0L }) "SYNCED" else "LYRICS"
+                            )
+                        }
                         lyrics = parsed
                         lyricOrigin = LyricOrigin.Manual
-                        currentEntry?.let { entry ->
-                            withContext(Dispatchers.IO) { LrcLyrics.saveManual(context, entry.id, source) }
-                            lyricsCache[entry.id] = ResolvedLyrics(parsed, LyricOrigin.Manual)
-                        }
                         controllerError = null
                     }
                 } catch (error: IOException) {
@@ -419,7 +480,7 @@ fun PulsePlayApp() {
         try {
             val repository = LocalMediaRepository(context.contentResolver)
             if (hasAudioPermission) {
-                allSongs = withContext(Dispatchers.IO) {
+                val scannedSongs = withContext(Dispatchers.IO) {
                     repository.songs(
                         LibraryFilter(
                             minDurationMs = 0L,
@@ -429,9 +490,33 @@ fun PulsePlayApp() {
                         ),
                     )
                 }
+                allSongs = scannedSongs
                 withContext(Dispatchers.IO) {
-                    playlistRepository.seedTrackStats(allSongs)
-                    allTrackStats = PulsePlayDatabase.get(context).playlistDao().getAllTrackStats()
+                    playlistRepository.seedTrackStats(scannedSongs)
+                    val dao = PulsePlayDatabase.get(context).playlistDao()
+                    allTrackStats = dao.getAllTrackStats()
+                    trackOverrides = dao.getAllTrackOverrides()
+                    val lyricCache = dao.getAllLyricsCache().associateBy(LyricsCacheEntity::mediaKey)
+                    val manualDirectory = java.io.File(context.filesDir, "lyrics")
+                    lyricBadges = scannedSongs.mapNotNull { entry ->
+                        val cached = lyricCache[entry.mediaKey]
+                        val localManual = java.io.File(manualDirectory, "${entry.id}.lrc")
+                            .takeIf { it.isFile && it.canRead() }
+                        val audioFile = entry.dataPath.takeIf(String::isNotBlank)?.let { path -> java.io.File(path) }
+                        val sibling = audioFile?.parentFile?.let { parent ->
+                            java.io.File(parent, "${audioFile.nameWithoutExtension}.lrc")
+                        }
+                            ?.takeIf { it.isFile && it.canRead() }
+                        val localText = localManual?.readText() ?: sibling?.readText()
+                        val synced = LrcLyrics.parse(cached?.syncedLrc.orEmpty()).isNotEmpty() ||
+                            LrcLyrics.parse(localText.orEmpty()).isNotEmpty()
+                        val hasAnyLyrics = synced || !cached?.plainLyrics.isNullOrBlank() || !localText.isNullOrBlank()
+                        when {
+                            synced -> entry.id to "SYNCED"
+                            hasAnyLyrics -> entry.id to "LYRICS"
+                            else -> null
+                        }
+                    }.toMap()
                 }
             }
             if (hasVideoPermission) {
@@ -480,6 +565,13 @@ fun PulsePlayApp() {
         }
         lyrics = resolved.lines
         lyricOrigin = resolved.origin
+        lyricBadges = if (resolved.lines.isEmpty()) {
+            lyricBadges - entry.id
+        } else {
+            lyricBadges + (
+                entry.id to if (resolved.lines.all { it.timeMs >= 0L }) "SYNCED" else "LYRICS"
+            )
+        }
     }
     LaunchedEffect(openPlaylistId) {
         val playlistId = openPlaylistId
@@ -497,6 +589,21 @@ fun PulsePlayApp() {
         MediaController.Builder(context, sessionToken).buildAsync()
     }
     var controller by remember { mutableStateOf<MediaController?>(null) }
+    LaunchedEffect(currentEntry?.mediaKey, currentCategory, controller) {
+        val entry = currentEntry
+        if (entry == null) {
+            currentBookmark = null
+        } else {
+            currentBookmark = null
+            val bookmark = withContext(Dispatchers.IO) {
+                PulsePlayDatabase.get(context).playlistDao().getTrackBookmark(entry.mediaKey)
+            }
+            currentBookmark = bookmark
+            if (currentCategory != SmartCategory.MUSIC && (bookmark?.resumePositionMs ?: 0L) > 0L) {
+                bookmark?.let { controller?.seekTo(it.resumePositionMs) }
+            }
+        }
+    }
     DisposableEffect(controllerFuture) {
         controllerFuture.addListener(
             {
@@ -540,13 +647,45 @@ fun PulsePlayApp() {
         onDispose { controller?.removeListener(playerListener) }
     }
 
-    LaunchedEffect(controller) {
+    LaunchedEffect(controller, currentCategory, currentBookmark?.abLoopStartMs, currentBookmark?.abLoopEndMs) {
         while (controller != null) {
             val player = controller
             isPlaying = player?.isPlaying == true
             positionMs = player?.currentPosition?.coerceAtLeast(0L) ?: 0L
             durationMs = player?.duration?.takeIf { it > 0L } ?: 0L
+            val loopStart = currentBookmark?.abLoopStartMs
+            val loopEnd = currentBookmark?.abLoopEndMs
+            if (
+                currentCategory == SmartCategory.QURAN &&
+                loopStart != null &&
+                loopEnd != null &&
+                positionMs >= loopEnd
+            ) {
+                player?.seekTo(loopStart)
+            }
             delay(300L)
+        }
+    }
+
+    LaunchedEffect(controller, currentEntry?.mediaKey, currentCategory, isPlaying) {
+        val entry = currentEntry
+        if (entry != null && isPlaying && currentCategory != SmartCategory.MUSIC) {
+            while (isActive) {
+                delay(5_000L)
+                val currentPosition = controller?.currentPosition?.coerceAtLeast(0L) ?: continue
+                val existing = currentBookmark
+                val bookmark = TrackBookmarkEntity(
+                    mediaKey = entry.mediaKey,
+                    resumePositionMs = currentPosition,
+                    abLoopStartMs = existing?.abLoopStartMs,
+                    abLoopEndMs = existing?.abLoopEndMs,
+                    updatedAt = System.currentTimeMillis(),
+                )
+                withContext(Dispatchers.IO) {
+                    PulsePlayDatabase.get(context).playlistDao().upsertTrackBookmark(bookmark)
+                }
+                currentBookmark = bookmark
+            }
         }
     }
 
@@ -618,6 +757,7 @@ fun PulsePlayApp() {
                 openPlaylistId = playlistId
                 playlistError = null
                 pendingPlaylistEntries = emptyList()
+                groupedPlaylistMediaIds = groupedPlaylistMediaIds + entries.map(MediaEntry::id)
             } catch (error: IllegalArgumentException) {
                 playlistError = error.message ?: "Enter a playlist name."
             } catch (error: RuntimeException) {
@@ -633,6 +773,7 @@ fun PulsePlayApp() {
                 playlistError = null
                 addTargetPlaylistId = null
                 pendingPlaylistEntries = emptyList()
+                groupedPlaylistMediaIds = groupedPlaylistMediaIds + entries.map(MediaEntry::id)
             } catch (error: RuntimeException) {
                 playlistError = "Could not add these tracks: ${error.message ?: "storage error"}"
             }
@@ -929,6 +1070,9 @@ fun PulsePlayApp() {
                             blurredBackdrop = blurredBackdrop,
                             queue = activeQueue,
                             isFavorite = currentFavorite,
+                            category = currentCategory,
+                            abLoopStartMs = currentBookmark?.abLoopStartMs,
+                            abLoopEndMs = currentBookmark?.abLoopEndMs,
                         ),
                         lyricsState = NowPlayingLyricsState(
                             lines = lyrics,
@@ -985,6 +1129,126 @@ fun PulsePlayApp() {
                                 }
                                 currentFavorite = favorite
                             },
+                            onSaveLyrics = { source ->
+                                val entry = currentEntry
+                                val parsed = LrcLyrics.parseManual(source)
+                                if (entry == null || parsed.isEmpty()) {
+                                    controllerError = "There is no valid lyric text to save."
+                                } else {
+                                    scope.launch {
+                                        try {
+                                            withContext(Dispatchers.IO) {
+                                                LrcLyrics.saveManual(context, entry.id, source)
+                                                PulsePlayDatabase.get(context).playlistDao().insertLyricsCache(
+                                                    LyricsCacheEntity(
+                                                        mediaKey = entry.mediaKey,
+                                                        queryHash = "",
+                                                        source = "manual",
+                                                        syncedLrc = source.takeIf { parsed.all { line -> line.timeMs >= 0L } },
+                                                        plainLyrics = source.takeUnless { parsed.all { line -> line.timeMs >= 0L } },
+                                                        matchScore = 1f,
+                                                        fetchedAt = System.currentTimeMillis(),
+                                                        isNegative = false,
+                                                    ),
+                                                )
+                                            }
+                                            lyricsCache[entry.id] = ResolvedLyrics(parsed, LyricOrigin.Manual)
+                                            lyricBadges = lyricBadges + (
+                                                entry.id to if (parsed.all { it.timeMs >= 0L }) "SYNCED" else "LYRICS"
+                                            )
+                                            lyrics = parsed
+                                            lyricOrigin = LyricOrigin.Manual
+                                            controllerError = null
+                                        } catch (error: IOException) {
+                                            controllerError = "Could not save lyrics: ${error.message ?: "file unavailable"}"
+                                        } catch (error: SecurityException) {
+                                            controllerError = "DAWI could not save lyrics for this track."
+                                        } catch (error: android.database.SQLException) {
+                                            controllerError = "The lyrics could not be saved to the local database."
+                                        }
+                                    }
+                                }
+                            },
+                            onDeleteLyrics = {
+                                val entry = currentEntry
+                                if (entry != null) {
+                                    scope.launch {
+                                        try {
+                                            withContext(Dispatchers.IO) {
+                                                val localFile = java.io.File(context.filesDir, "lyrics/${entry.id}.lrc")
+                                                if (localFile.exists() && !localFile.delete()) {
+                                                    throw IOException("The manual lyric file could not be removed.")
+                                                }
+                                                PulsePlayDatabase.get(context).playlistDao().deleteManualLyrics(entry.mediaKey)
+                                            }
+                                            lyricsCache.remove(entry.id)
+                                            val restored = withContext(Dispatchers.IO) {
+                                                LrcLyrics.discover(context, entry, lyricsTree)
+                                            }
+                                            lyrics = restored.lines
+                                            lyricOrigin = restored.origin
+                                            lyricBadges = if (restored.lines.isEmpty()) {
+                                                lyricBadges - entry.id
+                                            } else {
+                                                lyricBadges + (
+                                                    entry.id to if (restored.lines.all { it.timeMs >= 0L }) "SYNCED" else "LYRICS"
+                                                )
+                                            }
+                                            controllerError = null
+                                        } catch (error: IOException) {
+                                            controllerError = "Could not reset lyrics: ${error.message ?: "file unavailable"}"
+                                        } catch (error: SecurityException) {
+                                            controllerError = "DAWI could not reset the local lyrics."
+                                        } catch (error: android.database.SQLException) {
+                                            controllerError = "The lyrics could not be reset in the local database."
+                                        }
+                                    }
+                                }
+                            },
+                            onShareQuote = { quote ->
+                                try {
+                                    shareLyricQuoteCard(
+                                        context,
+                                        currentEntry?.title.orEmpty(),
+                                        quote,
+                                        palette.primary,
+                                        palette.secondary,
+                                        tx("Share quote", arabicLanguage),
+                                    )
+                                    controllerError = null
+                                } catch (error: IOException) {
+                                    controllerError = "Could not create the lyric quote card: ${error.message ?: "storage unavailable"}"
+                                } catch (error: SecurityException) {
+                                    controllerError = "DAWI could not share the lyric quote card."
+                                } catch (error: ActivityNotFoundException) {
+                                    controllerError = "No app is available to share the lyric quote card."
+                                }
+                            },
+                            onSetAbLoop = { startMs, endMs ->
+                                val entry = currentEntry
+                                if (entry != null && startMs != null && endMs != null && endMs <= startMs) {
+                                    controllerError = "The loop end must be after its start."
+                                } else if (entry != null) {
+                                    scope.launch {
+                                        try {
+                                            val bookmark = TrackBookmarkEntity(
+                                                mediaKey = entry.mediaKey,
+                                                resumePositionMs = positionMs,
+                                                abLoopStartMs = startMs,
+                                                abLoopEndMs = endMs,
+                                                updatedAt = System.currentTimeMillis(),
+                                            )
+                                            withContext(Dispatchers.IO) {
+                                                PulsePlayDatabase.get(context).playlistDao().upsertTrackBookmark(bookmark)
+                                            }
+                                            currentBookmark = bookmark
+                                            controllerError = null
+                                        } catch (error: android.database.SQLException) {
+                                            controllerError = "The Quran loop could not be saved."
+                                        }
+                                    }
+                                }
+                            },
                         ),
                     )
                 } else {
@@ -1027,6 +1291,8 @@ fun PulsePlayApp() {
                                     errorMessage = playlistError,
                                     palette = palette,
                                     smartPlaylists = smartPlaylists,
+                                    trackPreviews = playlistTrackPreviews,
+                                    quranSuggestions = if (!quranSuggestionDismissed) quranSuggestions else emptyList(),
                                 ),
                                 callbacks = PlaylistScreenCallbacks(
                                     onCreate = { createPlaylist(it) },
@@ -1090,6 +1356,13 @@ fun PulsePlayApp() {
                                     onOpenSmart = { smart ->
                                         if (smart.tracks.isNotEmpty()) playQueue(smart.tracks, 0)
                                     },
+                                    onCreateQuran = { entries ->
+                                        val existing = playlists.firstOrNull { it.name == "قرآنيات" }
+                                        if (existing == null) createPlaylist("قرآنيات", entries)
+                                        else addToPlaylist(existing.id, entries)
+                                        quranSuggestionDismissed = true
+                                    },
+                                    onDismissQuranSuggestion = { quranSuggestionDismissed = true },
                                 ),
                             )
                         } else {
@@ -1104,6 +1377,8 @@ fun PulsePlayApp() {
                                     errorMessage = libraryError ?: controllerError,
                                     targetPlaylistId = addTargetPlaylistId,
                                     palette = palette,
+                                    mediaCategories = mediaCategories,
+                                    lyricBadges = lyricBadges,
                                 ),
                                 callbacks = LibraryScreenCallbacks(
                                     onRequestPermission = {

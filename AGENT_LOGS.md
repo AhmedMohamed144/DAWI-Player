@@ -115,3 +115,15 @@
 - No new dependencies, permissions, or database migrations. `.\gradlew.bat --no-daemon :app:clean assembleDebug testDebugUnitTest`: **BUILD SUCCESSFUL**; 22 tests pass.
 - Merged manifest audit: `RECORD_AUDIO` and `SYSTEM_ALERT_WINDOW` absent; FileProvider present; 30 aliases, exactly one enabled.
 - APK: `app\build\outputs\apk\debug\app-debug.apk`, **21,148,702 bytes**, package `com.dawi.player`.
+
+## 2026-12-19 - Batch 1 fixes and Batch 2
+
+- Made the DAWI emblem use the active theme palette, reset its tap ripple on disposal, and retained playback-state-driven animation. Recentered lyric scrolling, added RTL/Arabic-aware right-edge karaoke reveal, and added a crossfading live lyric pill.
+- Added lyrics edit/reset, plain-text Tap-to-Sync with undo and LRC save, Room plus `filesDir/lyrics/` persistence, artist availability badges, and a 9:16 PNG quote-card share through FileProvider.
+- Added Room v3 with the additive `Migration(2, 3)`, track/album overrides and bookmarks; kept playlist entities and lyrics-cache columns intact. Backups include the database, WAL, and SHM files. Exported `app/schemas/3.json` and the standard Room package schema.
+- Added offline SmartClassifier coverage for the 114 surahs, Quran/Azan/reciter and podcast signals, category overrides, library category chips, ungrouped Quran playlist suggestions with a Mushaf vector, Quran bookmark/A-B loop handling, podcast seek/resume, and playlist track-title previews.
+- Reworked playlist reorder to drag from the handle, animate keyed rows, and persist the final order once per drag completion/cancellation.
+- Added `SmartClassifierTest`, `RtlKaraokeTest`, and `LrcTimestampFormatTest`; **32 JVM tests pass**.
+- `.\gradlew.bat --no-daemon assembleDebug testDebugUnitTest`: **BUILD SUCCESSFUL**.
+- No manifest permission changes or dependency additions. The merged manifest retains the existing permission set, including dependency-provided `ACCESS_NETWORK_STATE` and dynamic-receiver protection.
+- APK: `app\build\outputs\apk\debug\app-debug.apk`, **22,007,404 bytes**, package `com.dawi.player`.

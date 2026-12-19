@@ -4,7 +4,7 @@ package com.pulseplay.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,9 +14,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -44,6 +47,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -51,16 +55,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -94,6 +104,8 @@ data class PlaylistScreenState(
     val errorMessage: String?,
     val palette: PulsePalette,
     val smartPlaylists: List<SmartPlaylist>,
+    val trackPreviews: Map<Long, List<String>> = emptyMap(),
+    val quranSuggestions: List<MediaEntry> = emptyList(),
 )
 
 data class PlaylistScreenCallbacks(
@@ -108,17 +120,23 @@ data class PlaylistScreenCallbacks(
     val onAddTrack: (MediaEntry) -> Unit,
     val onRemoveTrack: (PlaylistTrackEntity) -> Unit,
     val onOpenSmart: (SmartPlaylist) -> Unit,
+    val onCreateQuran: (List<MediaEntry>) -> Unit,
+    val onDismissQuranSuggestion: () -> Unit,
 )
 
 private data class PlaylistTrackRowState(
     val track: PlaylistTrackEntity,
     val index: Int,
     val accent: Color,
+    val isDragging: Boolean,
+    val dragActive: Boolean,
 )
 
 private data class PlaylistTrackRowCallbacks(
     val onClick: () -> Unit,
-    val onMove: (Int) -> Unit,
+    val onDragStart: (Long) -> Unit,
+    val onDragMove: (Long, Int) -> Unit,
+    val onDragEnd: () -> Unit,
     val onInfo: (PlaylistTrackEntity) -> Unit,
     val onPlayNext: (MediaEntry) -> Unit,
     val onAddTrack: (MediaEntry) -> Unit,
@@ -139,6 +157,8 @@ fun PlaylistScreen(
     val errorMessage = state.errorMessage
     val palette = state.palette
     val smartPlaylists = state.smartPlaylists
+    val trackPreviews = state.trackPreviews
+    val quranSuggestions = state.quranSuggestions
     val onCreate = callbacks.onCreate
     val onOpen = callbacks.onOpen
     val onBack = callbacks.onBack
@@ -150,11 +170,26 @@ fun PlaylistScreen(
     val onAddTrack = callbacks.onAddTrack
     val onRemoveTrack = callbacks.onRemoveTrack
     val onOpenSmart = callbacks.onOpenSmart
+    val onCreateQuran = callbacks.onCreateQuran
+    val onDismissQuranSuggestion = callbacks.onDismissQuranSuggestion
     var showCreateDialog by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<PlaylistEntity?>(null) }
     var pendingRemove by remember { mutableStateOf<PlaylistTrackEntity?>(null) }
     var infoTrack by remember { mutableStateOf<PlaylistTrackEntity?>(null) }
+    var dragOrder by remember(selectedPlaylist?.id) { mutableStateOf<List<PlaylistTrackEntity>?>(null) }
+    var draggingTrackId by remember(selectedPlaylist?.id) { mutableStateOf<Long?>(null) }
+    var quranSuggestionVisible by remember(quranSuggestions) { mutableStateOf(quranSuggestions.isNotEmpty()) }
+    var selectedQuranIds by remember(quranSuggestions) {
+        mutableStateOf<Set<Long>>(quranSuggestions.mapTo(mutableSetOf(), MediaEntry::id))
+    }
+    val displayedTracks = dragOrder ?: tracks
+
+    LaunchedEffect(tracks, dragOrder, draggingTrackId) {
+        if (draggingTrackId == null && dragOrder?.map(PlaylistTrackEntity::mediaId) == tracks.map(PlaylistTrackEntity::mediaId)) {
+            dragOrder = null
+        }
+    }
 
     pendingDelete?.let { playlist ->
         AlertDialog(
@@ -179,6 +214,54 @@ fun PlaylistScreen(
                 val artist = if (isUnknownSentinel(track.artist)) tx("Unknown artist") else track.artist
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Text("$artist\n${tx("Duration")}: ${ltrIsolate(com.pulseplay.library.formatClock(track.durationMs))}")
+                }
+                if (quranSuggestionVisible && quranSuggestions.isNotEmpty()) {
+                    AlertDialog(
+                        onDismissRequest = {
+                            quranSuggestionVisible = false
+                            onDismissQuranSuggestion()
+                        },
+                        title = { Text(tx("Organize Quran audio?")) },
+                        text = {
+                            Column(
+                                Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                            ) {
+                                Text(tx("Choose local tracks to add to قرآنيات."), color = TextMuted, fontSize = 12.sp)
+                                quranSuggestions.forEach { entry ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Checkbox(
+                                            checked = entry.id in selectedQuranIds,
+                                            onCheckedChange = { checked ->
+                                                selectedQuranIds = if (checked) selectedQuranIds + entry.id else selectedQuranIds - entry.id
+                                            },
+                                        )
+                                        Text(
+                                            entry.displayTitle(tx("Untitled media")),
+                                            color = TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    onCreateQuran(quranSuggestions.filter { it.id in selectedQuranIds })
+                                    quranSuggestionVisible = false
+                                },
+                                enabled = selectedQuranIds.isNotEmpty(),
+                            ) { Text(tx("Create قرآنيات")) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = {
+                                quranSuggestionVisible = false
+                                onDismissQuranSuggestion()
+                            }) { Text(tx("Not now")) }
+                        },
+                    )
                 }
             },
             confirmButton = { TextButton(onClick = { infoTrack = null }) { Text(tx("Close")) } },
@@ -308,7 +391,13 @@ fun PlaylistScreen(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 val preview = previews[playlist.id]
-                                if (preview != null) {
+                                if (playlist.name == "قرآنيات") {
+                                    Icon(
+                                        painter = painterResource(com.pulseplay.R.drawable.ic_quran_mushaf),
+                                        contentDescription = null,
+                                        modifier = Modifier.fillMaxSize(0.7f).align(Alignment.Center),
+                                    )
+                                } else if (preview != null) {
                                     Artwork(preview, Modifier.fillMaxSize(), accent = palette.accent, cornerRadius = 0.dp)
                                 } else {
                                     Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = palette.accent, modifier = Modifier.size(30.dp))
@@ -323,6 +412,15 @@ fun PlaylistScreen(
                                         color = TextMuted,
                                         fontSize = 12.sp,
                                         maxLines = 1,
+                                    )
+                                }
+                                trackPreviews[playlist.id].orEmpty().take(2).forEach { title ->
+                                    Text(
+                                        title,
+                                        color = TextMuted,
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
@@ -371,7 +469,7 @@ fun PlaylistScreen(
                     if (queue.isNotEmpty()) onPlay(queue.shuffled(), 0)
                 },
             )
-            if (tracks.isEmpty()) {
+            if (displayedTracks.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(tx("A playlist with room to grow."), color = TextMuted)
@@ -391,12 +489,19 @@ fun PlaylistScreen(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 15.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    itemsIndexed(tracks, key = { _, track -> track.mediaId }) { index, track ->
+                    itemsIndexed(displayedTracks, key = { _, track -> track.mediaId }) { index, track ->
                         PlaylistTrackRow(
-                            state = PlaylistTrackRowState(track, index, palette.accent),
+                            modifier = Modifier.animateItem(),
+                            state = PlaylistTrackRowState(
+                                track = track,
+                                index = index,
+                                accent = palette.accent,
+                                isDragging = draggingTrackId == track.mediaId,
+                                dragActive = draggingTrackId != null,
+                            ),
                             callbacks = PlaylistTrackRowCallbacks(
                                 onClick = {
-                                    val queue = tracks.map {
+                                    val queue = displayedTracks.map {
                                         MediaEntry(
                                             id = it.mediaId,
                                             uri = android.net.Uri.parse(it.uri),
@@ -408,13 +513,28 @@ fun PlaylistScreen(
                                     }
                                     onPlay(queue, index)
                                 },
-                                onMove = { delta ->
-                                    val target = (index + delta).coerceIn(0, tracks.lastIndex)
-                                    if (target != index) {
-                                        onMove(tracks.toMutableList().apply {
-                                            add(target, removeAt(index))
-                                        })
+                                onDragStart = { mediaId ->
+                                    draggingTrackId = mediaId
+                                    dragOrder = tracks
+                                },
+                                onDragMove = { mediaId, delta ->
+                                    val current = dragOrder ?: tracks
+                                    val source = current.indexOfFirst { it.mediaId == mediaId }
+                                    val target = (source + delta).coerceIn(0, current.lastIndex)
+                                    if (source >= 0 && target != source) {
+                                        dragOrder = current.toMutableList().apply {
+                                            add(target, removeAt(source))
+                                        }
                                     }
+                                },
+                                onDragEnd = {
+                                    val finalOrder = dragOrder
+                                    if (finalOrder != null && finalOrder.map(PlaylistTrackEntity::mediaId) != tracks.map(PlaylistTrackEntity::mediaId)) {
+                                        onMove(finalOrder)
+                                    } else {
+                                        dragOrder = null
+                                    }
+                                    draggingTrackId = null
                                 },
                                 onInfo = { infoTrack = it },
                                 onPlayNext = { onPlayNext(it) },
@@ -533,6 +653,7 @@ private fun PlaylistHero(
 
 @Composable
 private fun PlaylistTrackRow(
+    modifier: Modifier = Modifier,
     state: PlaylistTrackRowState,
     callbacks: PlaylistTrackRowCallbacks,
 ) {
@@ -540,7 +661,7 @@ private fun PlaylistTrackRow(
     val index = state.index
     val accent = state.accent
     val onClick = callbacks.onClick
-    val onMove = callbacks.onMove
+    val latestCallbacks = rememberUpdatedState(callbacks)
     val onInfo = callbacks.onInfo
     val onPlayNext = callbacks.onPlayNext
     val onAddTrack = callbacks.onAddTrack
@@ -556,29 +677,53 @@ private fun PlaylistTrackRow(
         )
     }
     var menuExpanded by remember(track.mediaId) { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (state.isDragging) 1.03f else 1f, label = "playlist drag scale")
+    val elevation by animateDpAsState(if (state.isDragging) 12.dp else 0.dp, label = "playlist drag elevation")
+    val alpha by animateFloatAsState(
+        if (state.dragActive && !state.isDragging) 0.65f else 1f,
+        label = "playlist drag dim",
+    )
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(Color.Transparent)
-            .pointerInput(track.mediaId, index) {
-                var dragDistance = 0f
-                detectDragGesturesAfterLongPress(
-                    onDrag = { change, amount ->
-                        dragDistance += amount.y
-                        change.consume()
-                        if (dragDistance > 50f) {
-                            onMove(1)
-                            dragDistance = 0f
-                        } else if (dragDistance < -50f) {
-                            onMove(-1)
-                            dragDistance = 0f
-                        }
-                    },
-                )
+        modifier.fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                shadowElevation = elevation.toPx()
+                this.alpha = alpha
             }
+            .clip(RoundedCornerShape(17.dp)).background(Color.Transparent)
             .combinedClickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("≡", color = TextMuted, fontSize = 19.sp, modifier = Modifier.padding(end = 7.dp))
+        Text(
+            "≡",
+            color = if (state.isDragging) accent else TextMuted,
+            fontSize = 19.sp,
+            modifier = Modifier.padding(end = 7.dp).pointerInput(Unit) {
+                var dragDistance = 0f
+                val threshold = 52.dp.toPx()
+                detectDragGestures(
+                    onDragStart = {
+                        latestCallbacks.value.onDragStart(track.mediaId)
+                        dragDistance = 0f
+                    },
+                    onDragEnd = { latestCallbacks.value.onDragEnd() },
+                    onDragCancel = { latestCallbacks.value.onDragEnd() },
+                    onDrag = { change, amount ->
+                        dragDistance += amount.y
+                        change.consume()
+                        if (dragDistance >= threshold) {
+                            latestCallbacks.value.onDragMove(track.mediaId, 1)
+                            dragDistance -= threshold
+                        } else if (dragDistance <= -threshold) {
+                            latestCallbacks.value.onDragMove(track.mediaId, -1)
+                            dragDistance += threshold
+                        }
+                    },
+                )
+            },
+        )
         Artwork(entry, Modifier.size(52.dp), accent = accent)
         Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
             Text(entry.displayTitle(tx("Untitled media")), color = TextPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.ContentOrLtr))
