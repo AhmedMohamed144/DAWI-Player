@@ -57,3 +57,12 @@
 - `.\gradlew.bat testDebugUnitTest --no-daemon`: **BUILD SUCCESSFUL**.
 - Merged debug manifest audit: neither `android.permission.INTERNET` nor `android.permission.SYSTEM_ALERT_WINDOW` is present.
 - APK: `app\build\outputs\apk\debug\app-debug.apk`, 20,966,619 bytes.
+
+## 2026-12-19 - Player, lyrics, and EQ polish
+
+- Updated the Player/Lyrics segmented control, added the temporary visualizer-style pill, cover-derived radial glow, and a visibility-gated shared animation clock for visualizer motion and artwork beat scaling.
+- Restyled EQ preset chips and vertical bands, preserved RTL sheet layout while keeping controls LTR, and added scroll clearance below Volume Boost.
+- Removed the duplicate lyrics selector; added timed-lyrics offset controls, a fade mask, spring-driven active-line scrolling, active/inactive emphasis, and progressive karaoke fill.
+- `.\gradlew.bat --no-daemon assembleDebug testDebugUnitTest`: **BUILD SUCCESSFUL**; includes `LrcLyricsTest`.
+- Merged permission set matched the pre-change baseline. `RECORD_AUDIO` and `INTERNET` are absent.
+- APK: `app\build\outputs\apk\debug\app-debug.apk`, 20,982,532 bytes.

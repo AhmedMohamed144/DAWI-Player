@@ -24,6 +24,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -42,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -91,7 +95,7 @@ fun AudioFxSheet(
                 .heightIn(max = 680.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .padding(bottom = 96.dp),
         ) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -149,8 +153,9 @@ fun AudioFxSheet(
                     PresetChip(
                         label = tx(preset),
                         active = selectedPreset == preset,
-                        accent = accent,
-                        onAccent = palette.onAccent(),
+                        primary = accent,
+                        primaryContainer = MaterialTheme.colorScheme.primaryContainer,
+                        onPrimaryContainer = MaterialTheme.colorScheme.onPrimaryContainer,
                         elevated = palette.elevated,
                         text = palette.textPrimary,
                         onClick = {
@@ -165,8 +170,9 @@ fun AudioFxSheet(
                     PresetChip(
                         label = tx("Custom"),
                         active = selectedPreset == "Custom",
-                        accent = accent,
-                        onAccent = palette.onAccent(),
+                        primary = accent,
+                        primaryContainer = MaterialTheme.colorScheme.primaryContainer,
+                        onPrimaryContainer = MaterialTheme.colorScheme.onPrimaryContainer,
                         elevated = palette.elevated,
                         text = palette.textPrimary,
                         onClick = null,
@@ -194,6 +200,7 @@ fun AudioFxSheet(
                                 value = values[band],
                                 enabled = equalizerEnabled,
                                 accent = accent,
+                                tertiary = palette.secondary,
                                 onChange = { value ->
                                     values[band] = value
                                     val db = ((value - 0.5f) * 24).toInt()
@@ -290,22 +297,33 @@ fun AudioFxSheet(
 private fun PresetChip(
     label: String,
     active: Boolean,
-    accent: Color,
-    onAccent: Color,
+    primary: Color,
+    primaryContainer: Color,
+    onPrimaryContainer: Color,
     elevated: Color,
     text: Color,
     onClick: (() -> Unit)?,
 ) {
-    Text(
-        label,
-        color = if (active) onAccent else text,
-        maxLines = 1,
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(if (active) accent else elevated)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-        fontSize = 13.sp,
+    FilterChip(
+        selected = active,
+        onClick = onClick ?: {},
+        label = { Text(label, maxLines = 1, fontSize = 13.sp) },
+        enabled = onClick != null,
+        shape = CircleShape,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = elevated,
+            labelColor = text,
+            selectedContainerColor = primaryContainer,
+            selectedLabelColor = onPrimaryContainer,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = onClick != null,
+            selected = active,
+            borderColor = Color.Transparent,
+            selectedBorderColor = primary,
+            borderWidth = 0.dp,
+            selectedBorderWidth = 1.dp,
+        ),
     )
 }
 
@@ -347,12 +365,14 @@ private fun EffectToggle(
                 )
             }
         }
-        DimmedSlider(
-            enabled = if (showSwitch) checked else true,
-            value = value.coerceIn(0f, 1f),
-            accent = palette.accent,
-            onValueChange = onIntensityChange,
-        )
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            DimmedSlider(
+                enabled = if (showSwitch) checked else true,
+                value = value.coerceIn(0f, 1f),
+                accent = palette.accent,
+                onValueChange = onIntensityChange,
+            )
+        }
     }
 }
 
@@ -394,6 +414,7 @@ private fun VerticalBandSlider(
     value: Float,
     enabled: Boolean,
     accent: Color,
+    tertiary: Color,
     onChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -411,10 +432,24 @@ private fun VerticalBandSlider(
             val centerX = size.width / 2f
             val top = size.height * 0.08f
             val bottom = size.height * 0.92f
+            val centerY = size.height / 2f
+            val thumbY = top + (bottom - top) * (1f - value)
             drawLine(Color.White.copy(alpha = 0.11f), androidx.compose.ui.geometry.Offset(centerX, top), androidx.compose.ui.geometry.Offset(centerX, bottom), 3.dp.toPx())
-            drawLine(Color.White.copy(alpha = 0.18f), androidx.compose.ui.geometry.Offset(centerX - 7.dp.toPx(), size.height / 2f), androidx.compose.ui.geometry.Offset(centerX + 7.dp.toPx(), size.height / 2f), 1.dp.toPx())
-            drawCircle(accent.copy(alpha = 0.28f), radius = 9.dp.toPx(), center = androidx.compose.ui.geometry.Offset(centerX, top + (bottom - top) * (1f - value)))
-            drawCircle(accent, radius = 5.5.dp.toPx(), center = androidx.compose.ui.geometry.Offset(centerX, top + (bottom - top) * (1f - value)))
+            drawLine(Color.White.copy(alpha = 0.24f), androidx.compose.ui.geometry.Offset(centerX - 7.dp.toPx(), centerY), androidx.compose.ui.geometry.Offset(centerX + 7.dp.toPx(), centerY), 1.dp.toPx())
+            if (thumbY != centerY) {
+                drawLine(
+                    Brush.linearGradient(
+                        colors = listOf(accent, tertiary),
+                        start = androidx.compose.ui.geometry.Offset(centerX, centerY),
+                        end = androidx.compose.ui.geometry.Offset(centerX, thumbY),
+                    ),
+                    androidx.compose.ui.geometry.Offset(centerX, centerY),
+                    androidx.compose.ui.geometry.Offset(centerX, thumbY),
+                    strokeWidth = 5.dp.toPx(),
+                )
+            }
+            drawCircle(accent.copy(alpha = 0.28f), radius = 13.dp.toPx(), center = androidx.compose.ui.geometry.Offset(centerX, thumbY))
+            drawCircle(accent, radius = 9.dp.toPx(), center = androidx.compose.ui.geometry.Offset(centerX, thumbY))
         }
     }
 }
