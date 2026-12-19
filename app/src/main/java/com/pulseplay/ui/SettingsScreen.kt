@@ -49,6 +49,9 @@ import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -93,6 +96,9 @@ import com.pulseplay.ui.theme.TextPrimary
 import com.pulseplay.ui.theme.pulsePalette
 import kotlin.math.roundToInt
 import com.pulseplay.BuildConfig
+import com.pulseplay.R
+
+private const val SUPPORT_URL = "https://github.com/sponsors/AhmedMohamed144"
 
 enum class SettingsSection(val title: String) {
     Appearance("Appearance & Themes"),
@@ -321,38 +327,95 @@ fun SettingsScreen(
         ) {
             when (section) {
                 SettingsSection.Appearance -> {
-                    Text(tx("Choose a theme to preview"), color = TextMuted, fontSize = 13.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CompactModeToggle(
-                            label = tx("Cover Glow"),
-                            checked = theme == PulseTheme.CoverGlow,
-                            accent = palette.accent,
-                            modifier = Modifier.weight(1f),
-                            onChange = { enabled -> onThemeChange(if (enabled) PulseTheme.CoverGlow else PulseTheme.DawiMidnight) },
-                        )
-                        CompactModeToggle(
-                            label = tx("Blurred artwork backdrop"),
-                            checked = blurredBackdrop,
-                            accent = palette.accent,
-                            modifier = Modifier.weight(1f),
-                            onChange = onBlurredBackdropChange,
-                        )
-                    }
-                    PulseTheme.groups.forEach { group ->
-                        Text(tx(group), color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                        PulseTheme.selectable.filter { it.group == group }.chunked(2).forEach { pair ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                pair.forEach { option ->
-                                    ThemeOptionCard(
-                                        option = option,
-                                        optionPalette = pulsePalette(option),
-                                        selected = option == theme,
-                                        modifier = Modifier.weight(1f),
-                                        onClick = { onThemeChange(option) },
-                                    )
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = palette.surface),
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(tx("Custom Backdrop"), color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                            Text(tx("Use a personal image behind the app"), color = palette.textMuted, fontSize = 12.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilledTonalButton(
+                                    onClick = callbacks.onPickBackdrop,
+                                    modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = palette.accent,
+                                        contentColor = palette.onAccent(),
+                                    ),
+                                ) {
+                                    Icon(Icons.Rounded.Image, contentDescription = null)
+                                    Spacer(Modifier.size(7.dp))
+                                    Text(tx(if (state.hasCustomBackdrop) "Change backdrop photo" else "Choose backdrop photo"))
+                                }
+                                OutlinedButton(
+                                    onClick = callbacks.onClearBackdrop,
+                                    enabled = state.hasCustomBackdrop,
+                                ) {
+                                    Text(tx("Clear"))
                                 }
                             }
-                            Text(tx("App Icon"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                            SettingsToggleRow(
+                                label = tx("Blurred artwork backdrop"),
+                                checked = blurredBackdrop,
+                                accent = palette.accent,
+                                onCheckedChange = onBlurredBackdropChange,
+                            )
+                            Text("${tx("Backdrop Blur")}: ${ltrIsolate("${state.backdropBlur}dp")}", color = palette.textMuted, fontSize = 12.sp)
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Slider(
+                                    value = state.backdropBlur.toFloat(),
+                                    onValueChange = { callbacks.onBackdropBlurChange(it.roundToInt()) },
+                                    valueRange = 0f..25f,
+                                    colors = SliderDefaults.colors(thumbColor = palette.accent, activeTrackColor = palette.accent),
+                                )
+                                Text("${tx("Backdrop Dim")}: ${ltrIsolate("${state.backdropDim}%")}", color = palette.textMuted, fontSize = 12.sp)
+                                Slider(
+                                    value = state.backdropDim.toFloat(),
+                                    onValueChange = { callbacks.onBackdropDimChange(it.roundToInt()) },
+                                    valueRange = 20f..85f,
+                                    colors = SliderDefaults.colors(thumbColor = palette.accent, activeTrackColor = palette.accent),
+                                )
+                            }
+                        }
+                    }
+                    Text(tx("Themes"), color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                    SettingsToggleRow(
+                        label = tx("Cover Glow"),
+                        subtitle = tx("Use artwork colors dynamically"),
+                        checked = theme == PulseTheme.CoverGlow,
+                        accent = palette.accent,
+                        onCheckedChange = { enabled ->
+                            onThemeChange(if (enabled) PulseTheme.CoverGlow else PulseTheme.DawiMidnight)
+                        },
+                    )
+                    PulseTheme.selectable.chunked(2).forEach { pair ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            pair.forEach { option ->
+                                ThemeOptionCard(
+                                    option = option,
+                                    optionPalette = pulsePalette(option),
+                                    selected = option == theme,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { onThemeChange(option) },
+                                )
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = palette.surface),
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(tx("App Icon"), color = palette.textPrimary, fontWeight = FontWeight.Bold)
                             SettingsToggleRow(
                                 label = tx("Sync icon with theme"),
                                 checked = state.syncIconWithTheme,
@@ -373,33 +436,6 @@ fun SettingsScreen(
                                     }
                                     repeat(3 - themes.size) { Spacer(Modifier.weight(1f)) }
                                 }
-                            }
-                            Text(tx("Custom backdrop"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                            ActionRow(
-                                title = tx(if (state.hasCustomBackdrop) "Change backdrop photo" else "Choose backdrop photo"),
-                                subtitle = tx("Use a personal image behind the app"),
-                                icon = Icons.Rounded.Image,
-                                palette = palette,
-                                onClick = callbacks.onPickBackdrop,
-                            )
-                            if (state.hasCustomBackdrop) {
-                                TextButton(onClick = callbacks.onClearBackdrop) { Text(tx("Clear backdrop"), color = palette.accent) }
-                            }
-                            Text("${tx("Backdrop Blur")}: ${ltrIsolate("${state.backdropBlur}dp")}", color = TextMuted, fontSize = 12.sp)
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                Slider(
-                                    value = state.backdropBlur.toFloat(),
-                                    onValueChange = { callbacks.onBackdropBlurChange(it.roundToInt()) },
-                                    valueRange = 0f..25f,
-                                    colors = SliderDefaults.colors(thumbColor = palette.accent, activeTrackColor = palette.accent),
-                                )
-                                Text("${tx("Backdrop Dim")}: ${ltrIsolate("${state.backdropDim}%")}", color = TextMuted, fontSize = 12.sp)
-                                Slider(
-                                    value = state.backdropDim.toFloat(),
-                                    onValueChange = { callbacks.onBackdropDimChange(it.roundToInt()) },
-                                    valueRange = 20f..85f,
-                                    colors = SliderDefaults.colors(thumbColor = palette.accent, activeTrackColor = palette.accent),
-                                )
                             }
                         }
                     }
@@ -610,42 +646,132 @@ fun SettingsScreen(
                     )
                 }
                 SettingsSection.Language -> {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        listOf(false to "English", true to "العربية").forEach { (arabic, label) ->
-                            Text(
-                                tx(label),
-                                color = if (arabic == arabicLanguage) palette.onAccent() else TextPrimary,
-                                modifier = Modifier.clip(CircleShape)
-                                    .background(if (arabic == arabicLanguage) palette.accent else Elevated)
-                                    .clickable { onArabicLanguageChange(arabic) }
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = palette.surface),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            ComposeImage(
+                                painter = painterResource(R.drawable.ic_dawi_mark),
+                                contentDescription = tx("DAWI"),
+                                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)),
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("DAWI", color = palette.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                                Text(tx("Language & About"), color = palette.textMuted, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = palette.surface),
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(tx("Language"), color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                listOf(false to "English", true to "العربية").forEach { (arabic, label) ->
+                                    val active = arabic == arabicLanguage
+                                    Button(
+                                        onClick = { onArabicLanguageChange(arabic) },
+                                        modifier = Modifier.weight(1f),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (active) palette.accent else palette.elevated,
+                                            contentColor = if (active) palette.onAccent() else palette.textPrimary,
+                                        ),
+                                    ) {
+                                        Text(tx(label))
+                                    }
+                                }
+                            }
+                            OutlinedTextField(
+                                value = state.firstName,
+                                onValueChange = callbacks.onFirstNameChange,
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                label = { Text(tx("Your first name (optional)")) },
                             )
                         }
                     }
-                    OutlinedTextField(
-                        value = state.firstName,
-                        onValueChange = callbacks.onFirstNameChange,
+                    Card(
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text(tx("Your first name (optional)")) },
-                    )
-                    Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(palette.surface).padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = palette.surface),
                     ) {
-                        Text("Ahmed Mohamed", color = palette.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                        Text(tx("Engineering Student · Python Developer | AI & Intelligent Systems"), color = palette.accent, fontSize = 13.sp)
-                        Text(tx("Built for privacy, Arabic RTL parity, and zero ads."), color = palette.textMuted, fontSize = 12.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { openAboutLink(context, "https://github.com/AhmedMohamed144", noBrowserMessage) }) { Text("GitHub") }
-                            TextButton(onClick = { openAboutLink(context, "https://instagram.com/ahmed_mohamed9997/", noBrowserMessage) }) { Text("Instagram") }
+                        Column(
+                            Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text("Ahmed Mohamed", color = palette.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                            Text(tx("Engineering Student · Python Developer | AI & Intelligent Systems"), color = palette.accent, fontSize = 13.sp)
+                            Text(tx("Built for privacy, Arabic RTL parity, and zero ads."), color = palette.textMuted, fontSize = 12.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(
+                                    onClick = { openAboutLink(context, "https://github.com/AhmedMohamed144", noBrowserMessage) },
+                                    modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent()),
+                                ) { Text("GitHub") }
+                                Button(
+                                    onClick = { openAboutLink(context, "https://instagram.com/ahmed_mohamed9997/", noBrowserMessage) },
+                                    modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent()),
+                                ) { Text("Instagram") }
+                            }
+                            Text("${tx("Version")} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = palette.textMuted, fontSize = 12.sp)
+                            Text(tx("DAWI · local playback, themes, and listening memories."), color = palette.textMuted, fontSize = 12.sp)
                         }
-                        Text("${tx("Version")} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = palette.textMuted, fontSize = 12.sp)
-                        Text(tx("What's new"), color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Text(tx("DAWI · local playback, themes, and listening memories."), color = palette.textMuted, fontSize = 12.sp)
-                        TextButton(onClick = { openAboutLink(context, "https://lrclib.net", noBrowserMessage) }) { Text(tx("LRCLIB attribution")) }
                     }
-                    PlaceholderPanel("DAWI runs offline and reads media on this device.", Icons.Rounded.Info, palette)
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = palette.surface),
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(tx("Optional Support"), color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                            Text(tx("Support DAWI if you find it useful. Completely optional."), color = palette.textMuted, fontSize = 13.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(
+                                    onClick = { openSupportLink(context, arabicLanguage) },
+                                    modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent()),
+                                ) { Text(tx("Support / Donate")) }
+                                OutlinedButton(
+                                    onClick = { copySupportLink(context, arabicLanguage) },
+                                    modifier = Modifier.weight(1f),
+                                ) { Text(tx("Copy Link")) }
+                            }
+                        }
+                    }
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = palette.surface),
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Text(tx("Lyrics attribution"), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                tx("Lyrics provided by LRCLIB"),
+                                color = palette.accent,
+                                modifier = Modifier.clickable {
+                                    openAboutLink(context, "https://lrclib.net", noBrowserMessage)
+                                }.padding(vertical = 5.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -746,27 +872,6 @@ private fun ThemeOptionCard(
 }
 
 @Composable
-private fun CompactModeToggle(
-    label: String,
-    checked: Boolean,
-    accent: Color,
-    modifier: Modifier,
-    onChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier.clip(RoundedCornerShape(15.dp)).background(Surface).padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, color = TextPrimary, fontSize = 11.sp, modifier = Modifier.weight(1f))
-        Switch(
-            checked = checked,
-            onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedThumbColor = paletteOn(accent), checkedTrackColor = accent),
-        )
-    }
-}
-
-@Composable
 private fun AppIconChoice(
     number: Int,
     theme: PulseTheme,
@@ -786,7 +891,11 @@ private fun AppIconChoice(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (drawableId != 0) {
-            ComposeImage(painterResource(drawableId), contentDescription = tx("DAWI icon ${number}"), modifier = Modifier.size(44.dp))
+            ComposeImage(
+                painterResource(drawableId),
+                contentDescription = tx("DAWI icon ${number}"),
+                modifier = Modifier.size(44.dp).padding(5.dp),
+            )
         }
         Text("%02d".format(number), color = if (selected) theme.primary else TextMuted, fontSize = 11.sp)
     }
@@ -797,6 +906,32 @@ private fun openAboutLink(context: android.content.Context, url: String, errorMe
         context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
     } catch (error: android.content.ActivityNotFoundException) {
         android.widget.Toast.makeText(context, errorMessage, android.widget.Toast.LENGTH_SHORT).show()
+    } catch (error: SecurityException) {
+        android.widget.Toast.makeText(context, errorMessage, android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
+private fun openSupportLink(context: android.content.Context, arabic: Boolean) {
+    try {
+        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(SUPPORT_URL)))
+    } catch (error: android.content.ActivityNotFoundException) {
+        copySupportLink(context, arabic)
+    } catch (error: SecurityException) {
+        copySupportLink(context, arabic)
+    }
+}
+
+private fun copySupportLink(context: android.content.Context, arabic: Boolean) {
+    val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+    if (clipboard == null) {
+        android.widget.Toast.makeText(context, tx("Could not copy support link", arabic), android.widget.Toast.LENGTH_SHORT).show()
+        return
+    }
+    try {
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("DAWI support", SUPPORT_URL))
+        android.widget.Toast.makeText(context, tx("Support link copied", arabic), android.widget.Toast.LENGTH_SHORT).show()
+    } catch (error: SecurityException) {
+        android.widget.Toast.makeText(context, tx("Could not copy support link", arabic), android.widget.Toast.LENGTH_SHORT).show()
     }
 }
 

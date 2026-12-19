@@ -1,6 +1,5 @@
 package com.pulseplay.ui
 
-import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.size
@@ -20,9 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.ExperimentalFoundationApi
 
@@ -33,9 +30,7 @@ fun DawiCompanionLogo(
     modifier: Modifier = Modifier,
     onLongPress: () -> Unit = {},
 ) {
-    val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    val arabic = LocalArabic.current
     var pulseId by remember { mutableIntStateOf(0) }
     val ripple = remember { Animatable(0f) }
     LaunchedEffect(pulseId) {
@@ -52,21 +47,21 @@ fun DawiCompanionLogo(
         label = "logo sequence",
     )
     Canvas(
-        modifier = modifier.size(34.dp).combinedClickable(
+        modifier = modifier.size(40.dp).combinedClickable(
             onClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 pulseId++
             },
             onLongClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                Toast.makeText(context, if (arabic) "ميزة اكتشاف الأغاني قريباً" else "Detect Song ready soon", Toast.LENGTH_SHORT).show()
                 onLongPress()
             },
         ),
     ) {
-        val sx = size.width / 100f
-        val sy = size.height / 100f
-        val centerY = size.height / 2f
+        val sx = size.width * 0.84f / 100f
+        val sy = size.height * 0.84f / 100f
+        val insetX = size.width * 0.08f
+        val insetY = size.height * 0.08f
         val stroke = size.minDimension * 0.105f
         val eased = motion * motion * (3f - 2f * motion)
         val pausedAlpha = if (isPlaying) 1f else 0.72f + 0.12f * eased
@@ -84,8 +79,8 @@ fun DawiCompanionLogo(
 
         drawLine(
             mint,
-            androidx.compose.ui.geometry.Offset(24f * sx, 10f * sy),
-            androidx.compose.ui.geometry.Offset(24f * sx, 90f * sy),
+            androidx.compose.ui.geometry.Offset(24f * sx + insetX, 10f * sy + insetY),
+            androidx.compose.ui.geometry.Offset(24f * sx + insetX, 90f * sy + insetY),
             stroke,
             StrokeCap.Round,
             alpha = if (!isPlaying || eased > 0.82f) pausedAlpha else 0.2f,
@@ -95,7 +90,7 @@ fun DawiCompanionLogo(
             startAngle = -90f,
             sweepAngle = 180f,
             useCenter = false,
-            topLeft = androidx.compose.ui.geometry.Offset(34f * sx, 10f * sy),
+            topLeft = androidx.compose.ui.geometry.Offset(34f * sx + insetX, 10f * sy + insetY),
             size = androidx.compose.ui.geometry.Size(64f * sx, 80f * sy),
             style = Stroke(stroke, cap = StrokeCap.Round),
             alpha = if (!isPlaying || eased > 0.58f) pausedAlpha else 0.2f,
@@ -105,11 +100,16 @@ fun DawiCompanionLogo(
             startAngle = -90f,
             sweepAngle = 180f,
             useCenter = false,
-            topLeft = androidx.compose.ui.geometry.Offset(38f * sx, 29f * sy),
+            topLeft = androidx.compose.ui.geometry.Offset(38f * sx + insetX, 29f * sy + insetY),
             size = androidx.compose.ui.geometry.Size(37f * sx, 42f * sy),
             style = Stroke(stroke, cap = StrokeCap.Round),
             alpha = if (!isPlaying || eased > 0.28f) pausedAlpha else 0.22f,
         )
-        drawCircle(lavender, radius = stroke * 0.72f, center = androidx.compose.ui.geometry.Offset(52f * sx, centerY), alpha = if (!isPlaying || eased > 0.08f) pausedAlpha else 0.2f)
+        drawCircle(
+            lavender,
+            radius = stroke * 0.72f,
+            center = androidx.compose.ui.geometry.Offset(52f * sx + insetX, 50f * sy + insetY),
+            alpha = if (!isPlaying || eased > 0.08f) pausedAlpha else 0.2f,
+        )
     }
 }

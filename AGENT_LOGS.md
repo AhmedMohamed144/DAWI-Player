@@ -106,3 +106,12 @@
 - Verification: `.\gradlew.bat --no-daemon :app:clean assembleDebug testDebugUnitTest` **BUILD SUCCESSFUL**; all 22 unit tests pass.
 - Merged manifest audit: 30 launcher aliases, exactly one enabled; `INTERNET` present; `RECORD_AUDIO` and `SYSTEM_ALERT_WINDOW` absent. `ACCESS_NETWORK_STATE` and the dynamic-receiver protection permission remain dependency-generated.
 - APK: `app\build\outputs\apk\debug\app-debug.apk`, **21,090,594 bytes**, package `com.dawi.player`.
+
+## 2026-12-19 - Batch 1 screenshot fixes
+
+- Rebuilt Appearance as one backdrop card, one 30-theme grid, and one app-icon section; refreshed Language & About cards with DAWI branding, developer links, optional support, and lyrics-only LRCLIB attribution.
+- Routed Detect Song menu and companion long-press through Google MUSIC_SEARCH with bilingual unsupported-device feedback; centered active lyrics and improved DAWI header spacing.
+- Added safely padded adaptive launcher foreground/background layers. The exact enabled alias remains `com.pulseplay.IconDawi11`; 29 aliases are disabled.
+- No new dependencies, permissions, or database migrations. `.\gradlew.bat --no-daemon :app:clean assembleDebug testDebugUnitTest`: **BUILD SUCCESSFUL**; 22 tests pass.
+- Merged manifest audit: `RECORD_AUDIO` and `SYSTEM_ALERT_WINDOW` absent; FileProvider present; 30 aliases, exactly one enabled.
+- APK: `app\build\outputs\apk\debug\app-debug.apk`, **21,148,702 bytes**, package `com.dawi.player`.

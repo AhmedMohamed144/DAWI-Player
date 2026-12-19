@@ -343,7 +343,10 @@ fun NowPlayingScreen(
                 val itemHeight = listState.layoutInfo.visibleItemsInfo
                     .firstOrNull { it.index == itemIndex }
                     ?.size ?: with(density) { 28.sp.roundToPx() }
-                listState.scrollToItem(itemIndex, (fraction * (itemHeight + lyricSpacingPx)).toInt())
+                val viewportHeight = listState.layoutInfo.viewportSize.height
+                val centerOffset = (viewportHeight - itemHeight) / 2
+                val animatedOffset = centerOffset + (fraction * (itemHeight + lyricSpacingPx)).toInt()
+                listState.scrollToItem(itemIndex, animatedOffset)
             }
         }
     }
@@ -972,7 +975,7 @@ private fun LyricsPage(
                             blendMode = BlendMode.DstIn,
                         )
                     },
-                verticalArrangement = Arrangement.spacedBy(19.dp),
+                verticalArrangement = Arrangement.spacedBy(19.dp, Alignment.CenterVertically),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 24.dp),
             ) {
                 itemsIndexed(lines) { index, line ->

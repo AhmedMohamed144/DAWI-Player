@@ -2,6 +2,9 @@
 
 package com.pulseplay.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -45,10 +48,11 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
@@ -69,6 +73,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,6 +86,18 @@ import com.pulseplay.ui.theme.Ink
 import com.pulseplay.ui.theme.Surface
 import com.pulseplay.ui.theme.TextMuted
 import com.pulseplay.ui.theme.TextPrimary
+
+private const val GOOGLE_MUSIC_SEARCH_ACTION = "com.google.android.googlequicksearchbox.MUSIC_SEARCH"
+
+private fun launchGoogleMusicSearch(context: Context): Boolean =
+    try {
+        context.startActivity(Intent(GOOGLE_MUSIC_SEARCH_ACTION))
+        true
+    } catch (error: ActivityNotFoundException) {
+        false
+    } catch (error: SecurityException) {
+        false
+    }
 
 enum class LibraryTab(val label: String) {
     Songs("Songs"),
@@ -114,6 +131,24 @@ fun LibraryHeader(
 ) {
     val searchOpen = state.searchOpen
     val query = state.query
+    val context = LocalContext.current
+    var menuExpanded by remember { mutableStateOf(false) }
+    var showMusicSearchUnsupported by remember { mutableStateOf(false) }
+    val detectSong = {
+        if (!launchGoogleMusicSearch(context)) showMusicSearchUnsupported = true
+    }
+    if (showMusicSearchUnsupported) {
+        AlertDialog(
+            onDismissRequest = { showMusicSearchUnsupported = false },
+            title = { Text(tx("Detect Song unavailable")) },
+            text = { Text(tx("Google music search is not supported on this device.")) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { showMusicSearchUnsupported = false }) {
+                    Text(tx("OK"))
+                }
+            },
+        )
+    }
     Row(
         modifier = Modifier.fillMaxWidth().height(68.dp).padding(horizontal = 22.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -134,9 +169,11 @@ fun LibraryHeader(
                 },
             )
         } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                DawiCompanionLogo(isPlaying = state.isPlaying)
-                Spacer(Modifier.size(11.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                DawiCompanionLogo(isPlaying = state.isPlaying, onLongPress = detectSong)
                 Column {
                     Text(
                         "DAWI",
@@ -148,23 +185,54 @@ fun LibraryHeader(
                     Text(
                         greetingSubtitle(state.firstName, state.arabic),
                         color = TextMuted,
-                        fontSize = 9.sp,
+                        fontSize = 10.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        style = androidx.compose.ui.text.TextStyle(
+                            textDirection = androidx.compose.ui.text.style.TextDirection.ContentOrLtr,
+                        ),
                     )
                 }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.IconButton(onClick = callbacks.onSearchToggle) {
+            IconButton(onClick = callbacks.onSearchToggle) {
                 Icon(Icons.Rounded.Search, contentDescription = tx("Search"), tint = TextPrimary)
             }
             if (!searchOpen) {
-                androidx.compose.material3.IconButton(onClick = callbacks.onStats) {
-                    Icon(Icons.AutoMirrored.Rounded.ShowChart, contentDescription = tx("Stats & Memories"), tint = TextMuted)
-                }
-                androidx.compose.material3.IconButton(onClick = callbacks.onSettings) {
-                    Icon(Icons.Rounded.Settings, contentDescription = tx("Settings"), tint = TextMuted)
+                Box {
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = tx("More"), tint = TextMuted)
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(tx("Detect Song")) },
+                            onClick = {
+                                menuExpanded = false
+                                detectSong()
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(tx("Stats & Memories")) },
+                            onClick = {
+                                menuExpanded = false
+                                callbacks.onStats()
+                            },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ShowChart, contentDescription = null) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(tx("Settings")) },
+                            onClick = {
+                                menuExpanded = false
+                                callbacks.onSettings()
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                        )
+                    }
                 }
             }
         }
