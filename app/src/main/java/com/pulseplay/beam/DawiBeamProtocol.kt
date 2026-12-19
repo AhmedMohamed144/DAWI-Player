@@ -35,6 +35,28 @@ data class BeamTrackMatch(val remote: BeamTrack, val localMediaId: Long?)
 object DawiBeamProtocol {
     private const val HEADER = "DAWI-BEAM/1"
 
+    fun normalizeManifestAddress(value: String): String? {
+        val input = value.trim()
+        if (input.isEmpty()) return null
+        val candidate = if ("://" in input) input else "http://$input"
+        val uri = runCatching { URI(candidate) }.getOrNull() ?: return null
+        if (
+            uri.scheme != "http" ||
+            uri.host.isNullOrBlank() ||
+            uri.port !in 1..65535 ||
+            uri.rawUserInfo != null ||
+            uri.rawFragment != null
+        ) return null
+        val path = uri.rawPath.orEmpty().let { if (it.isBlank() || it == "/") "/manifest" else it }
+        val normalized = buildString {
+            append("http://")
+            append(uri.rawAuthority)
+            append(path)
+            uri.rawQuery?.let { append('?').append(it) }
+        }
+        return normalized.takeIf { parseUri(it) != null }
+    }
+
     fun parseUri(value: String): URI? {
         val uri = runCatching { URI(value.trim()) }.getOrNull() ?: return null
         if (uri.scheme != "http" || uri.host.isNullOrBlank() || uri.port !in 1..65535) return null

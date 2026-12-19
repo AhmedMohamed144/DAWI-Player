@@ -145,3 +145,14 @@
 - `.\gradlew.bat --no-daemon assembleDebug testDebugUnitTest`: **BUILD SUCCESSFUL**; all 36 unit tests pass.
 - Merged permissions retain the app baseline plus `INTERNET`, `WRITE_SETTINGS`, and `CAMERA`; dependency-generated `ACCESS_NETWORK_STATE` and AndroidX dynamic-receiver signature protection remain. `RECORD_AUDIO`, `SYSTEM_ALERT_WINDOW`, `ACCESS_WIFI_STATE`, and `ACCESS_FINE_LOCATION` are absent.
 - APK: `app\build\outputs\apk\debug\app-debug.apk`, **24,215,785 bytes**, package `com.dawi.player`.
+
+## 2026-12-19 - QA fixes
+
+- Moved DAWI Beam dialogs out of the Quran suggestion dialog, rendered the sender QR on a white quiet-zone surface with nearest-neighbor scaling, kept scanning QR-only, and exposed manual IP:Port/address plus six-digit code entry with endpoint validation.
+- Back now unwinds player/lyrics, settings, memories, playlist detail, search, library collections, and tabs before exit; Songs remains the startup tab. Opening the mini-player preserves playback, and selecting the already-current track no longer resets its position.
+- Live Lyric Pill and full lyrics view now share one active-line/progress selection and RTL reveal calculation. Added unit coverage for progress and unsynced lyrics.
+- Fixed valid backdrop selection failing during the bounds-only decode; backdrop persistence now uses `AtomicFile` so failures preserve the previous image and surface an error.
+- Slightly reduced/shifted the inner launcher emblem strokes and dot for clearer separation; greeting phrases now vary bilingually by time of day.
+- Verified inactivity reminders use non-persisted `JobScheduler` jobs and check `POST_NOTIFICATIONS` plus system notification availability before posting. Podcast classification uses SmartClassifier metadata keywords and a 15-minute duration threshold, not hardcoded creators; podcast playback already has 15-second rewind and 30-second forward actions.
+- Verification: `.\gradlew.bat --no-daemon :app:clean assembleDebug testDebugUnitTest` **BUILD SUCCESSFUL**; 39 tests pass. Merged manifest retains the existing permission baseline plus `INTERNET`, `WRITE_SETTINGS`, `CAMERA`, and `POST_NOTIFICATIONS`; dependency-generated `ACCESS_NETWORK_STATE` and `com.dawi.player.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` remain. `RECORD_AUDIO`, `SYSTEM_ALERT_WINDOW`, `ACCESS_WIFI_STATE`, and `ACCESS_FINE_LOCATION` are absent.
+- APK: `app\build\outputs\apk\debug\app-debug.apk`, **21,783,394 bytes**, package `com.dawi.player`.

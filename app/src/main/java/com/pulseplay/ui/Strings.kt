@@ -90,6 +90,9 @@ private val arabicCopy = mapOf(
     "Scan DAWI Beam QR" to "امسح رمز DAWI Beam",
     "Scan a sender QR or enter its address and six-digit code." to "امسح رمز المرسل أو أدخل عنوانه والرمز المكوّن من ستة أرقام.",
     "Beam address" to "عنوان Beam",
+    "IP address or IP:Port" to "عنوان IP أو IP:Port",
+    "Enter address manually" to "أدخل العنوان يدوياً",
+    "Enter a valid Beam IP:Port or address." to "أدخل عنوان Beam أو IP:Port صالحاً.",
     "Receiving…" to "جارٍ الاستقبال…",
     "Receive" to "استقبال",
     "Scan QR" to "مسح QR",
@@ -464,29 +467,33 @@ fun tx(value: String, arabic: Boolean): String =
     if (arabic) arabicCopy[value] ?: value else value
 
 fun greetingSubtitle(firstName: String, arabic: Boolean): String {
-    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-    val greeting = if (arabic) {
-        when (hour) {
-            in 4..11 -> "صباح الخير"
-            in 12..17 -> "مساء الخير"
-            in 18..23 -> "مساء النور"
-            else -> "ليلة هادئة"
-        }
-    } else {
-        when (hour) {
-            in 4..11 -> "Good morning"
-            in 12..16 -> "Good afternoon"
-            in 17..21 -> "Good evening"
-            else -> "Up late"
-        }
+    val calendar = java.util.Calendar.getInstance()
+    val hour = calendar.get(java.util.Calendar.HOUR_OF_DAY)
+    val dayOfYear = calendar.get(java.util.Calendar.DAY_OF_YEAR)
+    val greetings = when {
+        hour in 4..11 && arabic -> listOf("صباح الخير", "صباح النور")
+        hour in 12..16 && arabic -> listOf("مساء الخير", "نهارك سعيد")
+        hour in 17..23 && arabic -> listOf("مساء الخير", "مساء النور")
+        arabic -> listOf("ليلة هادئة", "سهرة طيبة")
+        hour in 4..11 -> listOf("Good morning", "A fresh morning")
+        hour in 12..16 -> listOf("Good afternoon", "A bright afternoon")
+        hour in 17..23 -> listOf("Good evening", "A lovely evening")
+        else -> listOf("Up late", "Quiet night")
     }
+    val greeting = greetings[(dayOfYear + hour) % greetings.size]
+    val prompts = if (arabic) {
+        listOf("جاهز تسمع إيه؟", "نسمع إيه النهارده؟", "يلا نختار حاجة حلوة.")
+    } else {
+        listOf("Ready to listen?", "What are we listening to?", "Let's press play.")
+    }
+    val prompt = prompts[dayOfYear % prompts.size]
     val name = firstName.trim().takeIf(String::isNotEmpty)
     val addressedGreeting = when {
         arabic && name != null -> "$greeting يا $name"
         !arabic && name != null -> "$greeting, $name"
         else -> greeting
     }
-    return "$addressedGreeting · ${if (arabic) "جاهز تسمع إيه؟" else "Ready to listen?"}"
+    return "$addressedGreeting · $prompt"
 }
 
 fun listeningSummaryLabel(listenedMs: Long, playCount: Int, arabic: Boolean): String {

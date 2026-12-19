@@ -2,6 +2,7 @@
 
 package com.pulseplay.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -198,8 +199,8 @@ private data class PlayerVisualCallbacks(val onAccent: (Color) -> Unit)
 private data class LyricsPageState(
     val lyricsState: NowPlayingLyricsState,
     val activeLine: Int,
+    val activeProgress: Float,
     val listState: androidx.compose.foundation.lazy.LazyListState,
-    val positionMs: Long,
     val primary: Color,
     val bright: Color,
     val fontScale: Float,
@@ -316,11 +317,14 @@ fun NowPlayingScreen(
         label = "skip pulse",
     )
     val listState = rememberLazyListState()
-    val activeLyric = LrcLyrics.activeLine(lyrics, positionMs - lyricOffsetMs)
+    val lyricSelection = LrcLyrics.selection(lyrics, positionMs - lyricOffsetMs)
+    val activeLyric = lyricSelection.index
     val lyricScrollPosition = remember { Animatable(activeLyric.coerceAtLeast(0).toFloat()) }
     val density = LocalDensity.current
     val lyricSpacingPx = with(density) { 19.dp.roundToPx() }
     val visualizerVisible = screenResumed && !showLyrics
+
+    BackHandler(enabled = showLyrics) { showLyrics = false }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -443,8 +447,8 @@ fun NowPlayingScreen(
                             state = LyricsPageState(
                                 lyricsState = lyricsState,
                                 activeLine = activeLyric,
+                                activeProgress = lyricSelection.progress,
                                 listState = listState,
-                                positionMs = positionMs - lyricOffsetMs,
                                 primary = palette.primary,
                                 bright = palette.textPrimary,
                                 fontScale = lyricFontScale,
@@ -524,7 +528,8 @@ fun NowPlayingScreen(
                     }
                 }
                 LiveLyricPill(
-                    line = lyrics.getOrNull(activeLyric)?.text,
+                    line = lyricSelection.line?.text,
+                    progress = lyricSelection.progress,
                     palette = palette,
                     onOpenLyrics = { showLyrics = true },
                 )
@@ -756,6 +761,7 @@ fun NowPlayingScreen(
 @Composable
 private fun LiveLyricPill(
     line: String?,
+    progress: Float,
     palette: PulsePalette,
     onOpenLyrics: () -> Unit,
 ) {
@@ -776,14 +782,37 @@ private fun LiveLyricPill(
                     transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(180)) },
                     label = "live lyric line",
                 ) { currentLine ->
-                    Text(
-                        currentLine,
-                        color = palette.textPrimary,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    Box(Modifier.fillMaxWidth()) {
+                        Text(
+                            currentLine,
+                            color = palette.textPrimary,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (progress > 0f) {
+                            val layoutDirection = LocalLayoutDirection.current
+                            Text(
+                                currentLine,
+                                color = palette.primary,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth().drawWithContent {
+                                    val bounds = RtlKaraoke.revealBounds(
+                                        width = size.width,
+                                        progress = progress,
+                                        layoutIsRtl = layoutDirection == LayoutDirection.Rtl,
+                                        text = currentLine,
+                                    )
+                                    clipRect(left = bounds.left, top = 0f, right = bounds.right, bottom = size.height) {
+                                        this@drawWithContent.drawContent()
+                                    }
+                                },
+                            )
+                        }
+                    }
                 }
             }
             Text(tx("Lyrics"), color = palette.primary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
@@ -1048,7 +1077,6 @@ private fun LyricsPage(
     val activeLine = state.activeLine
     val listState = state.listState
     val origin = lyricsState.origin
-    val positionMs = state.positionMs
     val synced = lines.isNotEmpty() && lines.all { it.timeMs >= 0L }
     val primary = state.primary
     val bright = state.bright
@@ -1208,16 +1236,7 @@ private fun LyricsPage(
                 ) {
                     itemsIndexed(lines) { index, line ->
                     val active = index == activeLine
-                    val lineDuration = if (index < lines.lastIndex) {
-                        (lines[index + 1].timeMs - line.timeMs).coerceAtLeast(1L)
-                    } else {
-                        4_000L
-                    }
-                    val karaokeFraction = if (active && synced) {
-                        ((positionMs - line.timeMs).coerceAtLeast(0L).toFloat() / lineDuration).coerceIn(0f, 1f)
-                    } else {
-                        0f
-                    }
+                    val karaokeFraction = if (active && synced) state.activeProgress else 0f
                     Box(
                         Modifier.fillMaxWidth()
                             .graphicsLayer {

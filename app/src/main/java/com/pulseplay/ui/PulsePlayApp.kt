@@ -561,6 +561,8 @@ fun PulsePlayApp() {
                     android.widget.Toast.makeText(context, backdropSaveFailure, android.widget.Toast.LENGTH_LONG).show()
                 } catch (error: SecurityException) {
                     android.widget.Toast.makeText(context, backdropAccessFailure, android.widget.Toast.LENGTH_LONG).show()
+                } catch (error: RuntimeException) {
+                    android.widget.Toast.makeText(context, backdropSaveFailure, android.widget.Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -800,9 +802,16 @@ fun PulsePlayApp() {
     }
 
     fun playQueue(entries: List<MediaEntry>, startIndex: Int) {
-        if (entries.isEmpty()) return
+        val selectedEntry = entries.getOrNull(startIndex) ?: return
+        val player = controller
+        if (player?.currentMediaItem?.mediaId == selectedEntry.id.toString()) {
+            currentEntry = selectedEntry
+            controllerError = null
+            if (!player.isPlaying) player.play()
+            return
+        }
         activeQueue = entries
-        currentEntry = entries.getOrNull(startIndex)
+        currentEntry = selectedEntry
         val mediaItems = entries.map { entry ->
             MediaItem.Builder()
                 .setMediaId(entry.id.toString())
@@ -816,7 +825,7 @@ fun PulsePlayApp() {
                 .build()
         }
 
-        controller?.apply {
+        player?.apply {
             controllerError = null
             setMediaItems(mediaItems, startIndex.coerceIn(mediaItems.indices), 0L)
             prepare()
@@ -1135,13 +1144,27 @@ fun PulsePlayApp() {
     }
 
     val permissionGranted = if (selectedTab == LibraryTab.Videos) hasVideoPermission else hasAudioPermission
-    BackHandler(enabled = fullPlayer || currentVideo != null || showSettings || showBedside) {
+    BackHandler(
+        enabled = fullPlayer || currentVideo != null || showSettings || settingsSection != null ||
+            showStats || showBedside || openPlaylistId != null || searchOpen || selectedTab != LibraryTab.Songs,
+    ) {
         when {
             showBedside -> showBedside = false
             currentVideo != null -> currentVideo = null
             fullPlayer -> fullPlayer = false
             settingsSection != null -> settingsSection = null
             showSettings -> showSettings = false
+            showStats && showMemories -> {
+                showMemories = false
+                showDemoMemories = false
+            }
+            showStats -> showStats = false
+            openPlaylistId != null -> openPlaylistId = null
+            searchOpen -> {
+                searchOpen = false
+                searchQuery = ""
+            }
+            selectedTab != LibraryTab.Songs -> selectedTab = LibraryTab.Songs
         }
     }
 
@@ -1195,27 +1218,27 @@ fun PulsePlayApp() {
             currentVideo?.let { video ->
                 VideoPlayerScreen(entry = video, onClose = { currentVideo = null }, palette = palette)
             }
+        } else if (showBedside) {
+            BedsideMode(
+                state = BedsideState(
+                    title = currentEntry?.displayTitle(tx("Nothing playing yet")).orEmpty(),
+                    artist = currentEntry?.displayArtist(tx("Unknown artist")).orEmpty(),
+                    isPlaying = isPlaying,
+                    sleepMinutes = sleepMinutes,
+                ),
+                callbacks = BedsideCallbacks(
+                    onClose = { showBedside = false },
+                    onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
+                    onPrevious = { controller?.seekToPreviousMediaItem() },
+                    onNext = { controller?.seekToNextMediaItem() },
+                    onSleep = { minutes ->
+                        sleepAtEnd = minutes == null
+                        sleepMinutes = minutes
+                    },
+                ),
+            )
         } else if (showStats) {
-            if (showBedside) {
-                BedsideMode(
-                    state = BedsideState(
-                        title = currentEntry?.displayTitle(tx("Nothing playing yet")).orEmpty(),
-                        artist = currentEntry?.displayArtist(tx("Unknown artist")).orEmpty(),
-                        isPlaying = isPlaying,
-                        sleepMinutes = sleepMinutes,
-                    ),
-                    callbacks = BedsideCallbacks(
-                        onClose = { showBedside = false },
-                        onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
-                        onPrevious = { controller?.seekToPreviousMediaItem() },
-                        onNext = { controller?.seekToNextMediaItem() },
-                        onSleep = { minutes ->
-                            sleepAtEnd = minutes == null
-                            sleepMinutes = minutes
-                        },
-                    ),
-                )
-            } else if (showMemories) {
+            if (showMemories) {
                 val memorySnapshot = if (showDemoMemories) {
                     val demo = MemoriesDemo.build(144)
                     StatsSnapshot(

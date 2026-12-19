@@ -33,4 +33,22 @@ class LrcLyricsTest {
         assertEquals(0, LrcLyrics.activeLine(lines, 2_499))
         assertEquals(1, LrcLyrics.activeLine(lines, 2_500))
     }
+
+    @Test
+    fun selectionSharesActiveLineAndKaraokeProgress() {
+        val lines = listOf(
+            LyricLine(1_000, "One"),
+            LyricLine(3_000, "Two"),
+        )
+
+        assertEquals(LyricSelection(0, lines[0], 0.5f), LrcLyrics.selection(lines, 2_000))
+        assertEquals(LyricSelection(1, lines[1], 0f), LrcLyrics.selection(lines, 3_000))
+    }
+
+    @Test
+    fun plainLyricsHaveNoActiveKaraokeProgress() {
+        val lines = listOf(LyricLine(-1L, "One"), LyricLine(-1L, "Two"))
+
+        assertEquals(LyricSelection(-1, null, 0f), LrcLyrics.selection(lines, 2_000))
+    }
 }

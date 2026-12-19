@@ -12,6 +12,8 @@ import java.nio.charset.Charset
 
 data class LyricLine(val timeMs: Long, val text: String)
 
+data class LyricSelection(val index: Int, val line: LyricLine?, val progress: Float)
+
 enum class LyricOrigin(val label: String) {
     None(""),
     SyncedLrc("Synced LRC"),
@@ -60,6 +62,18 @@ object LrcLyrics {
         if (lines.isEmpty()) return 0
         if (lines.all { it.timeMs < 0L }) return -1
         return lines.indexOfLast { it.timeMs <= positionMs }.coerceAtLeast(0)
+    }
+
+    fun selection(lines: List<LyricLine>, positionMs: Long): LyricSelection {
+        val index = activeLine(lines, positionMs)
+        val line = lines.getOrNull(index) ?: return LyricSelection(index, null, 0f)
+        if (lines.any { it.timeMs < 0L }) return LyricSelection(index, line, 0f)
+        val duration = lines.getOrNull(index + 1)?.let { next ->
+            (next.timeMs - line.timeMs).coerceAtLeast(1L)
+        } ?: 4_000L
+        val progress = ((positionMs - line.timeMs).coerceAtLeast(0L).toFloat() / duration)
+            .coerceIn(0f, 1f)
+        return LyricSelection(index, line, progress)
     }
 
     fun saveManual(context: Context, trackId: Long, source: String) {

@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -400,6 +401,11 @@ fun LibraryScreen(
         else visibleItems.filter { mediaCategories[it.id] == categoryFilter }
     }
     val displayedSongs = if (selectedCollection != null) collectionTracks else categorizedItems
+
+    BackHandler(enabled = selectedCollection != null) {
+        selectedCollection = null
+        selectedIds = emptySet()
+    }
 
     actionEntry?.let { entry ->
         TrackActionSheet(

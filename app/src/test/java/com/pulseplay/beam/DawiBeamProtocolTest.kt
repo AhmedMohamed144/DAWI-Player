@@ -20,6 +20,20 @@ class DawiBeamProtocolTest {
     }
 
     @Test
+    fun normalizesManualIpPortAndManifestAddresses() {
+        assertEquals(
+            "http://192.168.1.7:43521/manifest",
+            DawiBeamProtocol.normalizeManifestAddress("192.168.1.7:43521"),
+        )
+        assertEquals(
+            "http://192.168.1.7:43521/manifest?token=abc",
+            DawiBeamProtocol.normalizeManifestAddress("http://192.168.1.7:43521/?token=abc"),
+        )
+        assertNull(DawiBeamProtocol.normalizeManifestAddress("192.168.1.7"))
+        assertNull(DawiBeamProtocol.normalizeManifestAddress("https://192.168.1.7:43521"))
+    }
+
+    @Test
     fun validatesTokensWithoutAcceptingMissingOrDifferentValues() {
         assertTrue(DawiBeamProtocol.isValidToken("secret", "secret"))
         assertFalse(DawiBeamProtocol.isValidToken("secret", "other"))

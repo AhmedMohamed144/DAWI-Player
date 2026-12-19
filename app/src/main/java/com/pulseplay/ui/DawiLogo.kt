@@ -111,12 +111,12 @@ fun DawiCompanionLogo(
             useCenter = false,
             topLeft = androidx.compose.ui.geometry.Offset(38f * sx + insetX, 29f * sy + insetY),
             size = androidx.compose.ui.geometry.Size(37f * sx, 42f * sy),
-            style = Stroke(stroke, cap = StrokeCap.Round),
+            style = Stroke(stroke * 0.9f, cap = StrokeCap.Round),
             alpha = if (!isPlaying || eased > 0.28f) pausedAlpha else 0.22f,
         )
         drawCircle(
             lavender,
-            radius = stroke * 0.72f,
+            radius = stroke * 0.64f,
             center = androidx.compose.ui.geometry.Offset(52f * sx + insetX, 50f * sy + insetY),
             alpha = if (!isPlaying || eased > 0.08f) pausedAlpha else 0.2f,
         )

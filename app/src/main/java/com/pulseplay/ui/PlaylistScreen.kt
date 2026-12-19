@@ -88,6 +88,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.layout.ContentScale
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
@@ -103,6 +105,7 @@ import com.pulseplay.library.MediaEntry
 import com.pulseplay.beam.BeamImportResult
 import com.pulseplay.beam.DawiBeamClient
 import com.pulseplay.beam.DawiBeamServer
+import com.pulseplay.beam.DawiBeamProtocol
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.pulseplay.library.isUnknownSentinel
@@ -221,6 +224,7 @@ fun PlaylistScreen(
     val addTracksBeforeShareMessage = tx("Add tracks before sharing this playlist.")
     val beamStartFailureMessage = tx("Could not start DAWI Beam.")
     val beamReceiveFailureMessage = tx("Could not receive this playlist.")
+    val beamInvalidAddressMessage = tx("Enter a valid Beam IP:Port or address.")
     var showCreateDialog by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<PlaylistEntity?>(null) }
@@ -269,6 +273,7 @@ fun PlaylistScreen(
     }
 
     fun scanBeamQr() {
+        quranSuggestionVisible = false
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             scanLauncher.launch(
                 ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
@@ -315,11 +320,16 @@ fun PlaylistScreen(
 
     fun importBeamPlaylist() {
         if (receiveBusy) return
+        val endpoint = DawiBeamProtocol.normalizeManifestAddress(receiveAddress)
+        if (endpoint == null) {
+            receiveError = beamInvalidAddressMessage
+            return
+        }
         receiveBusy = true
         receiveError = null
         coroutineScope.launch {
             try {
-                val result = DawiBeamClient.importPlaylist(context, receiveAddress.trim(), receiveCode.trim(), localSongs)
+                val result = DawiBeamClient.importPlaylist(context, endpoint, receiveCode.trim(), localSongs)
                 onBeamImported(result)
                 showReceiveDialog = false
                 receiveBusy = false
@@ -364,6 +374,100 @@ fun PlaylistScreen(
             confirmButton = { TextButton(onClick = { infoTrack = null }) { Text(tx("Close")) } },
         )
     }
+    beamSession?.let { session ->
+        AlertDialog(
+            onDismissRequest = {
+                beamServer?.stop()
+                beamServer = null
+                beamSession = null
+            },
+            title = { Text(tx("DAWI Beam")) },
+            text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(12.dp))
+                            .background(Color.White)
+                            .padding(12.dp),
+                    ) {
+                        Image(
+                            bitmap = session.qrBitmap.asImageBitmap(),
+                            contentDescription = tx("DAWI Beam QR code"),
+                            modifier = Modifier.size(240.dp),
+                            contentScale = ContentScale.FillBounds,
+                            filterQuality = FilterQuality.None,
+                        )
+                    }
+                    Text(tx("Scan this code on the receiving device."), color = TextMuted)
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text("${tx("Fallback code")}: ${session.fallbackCode}", color = TextPrimary, fontWeight = FontWeight.Bold)
+                        Text(session.manifestUrl, color = TextMuted, fontSize = 10.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    beamServer?.stop()
+                    beamServer = null
+                    beamSession = null
+                }) { Text(tx("Close")) }
+            },
+        )
+    }
+    if (showReceiveDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!receiveBusy) showReceiveDialog = false },
+            title = { Text(tx("Receive Playlist (QR)")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tx("Scan a sender QR or enter its address and six-digit code."), color = TextMuted, fontSize = 12.sp)
+                    OutlinedTextField(
+                        value = receiveAddress,
+                        onValueChange = { receiveAddress = it },
+                        label = { Text(tx("Beam address")) },
+                        singleLine = true,
+                        enabled = !receiveBusy,
+                        placeholder = { Text(tx("IP address or IP:Port")) },
+                    )
+                    OutlinedTextField(
+                        value = receiveCode,
+                        onValueChange = { receiveCode = it.filter(Char::isDigit).take(6) },
+                        label = { Text(tx("Fallback code")) },
+                        singleLine = true,
+                        enabled = !receiveBusy,
+                    )
+                    if (receiveError != null) {
+                        Text(receiveError!!, color = Color(0xFFFF9D8F), fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = ::importBeamPlaylist,
+                    enabled = !receiveBusy && receiveAddress.isNotBlank(),
+                ) {
+                    Text(tx(if (receiveBusy) "Receiving…" else "Receive"))
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = ::scanBeamQr, enabled = !receiveBusy) {
+                        Text(tx("Scan QR"))
+                    }
+                    TextButton(onClick = { showReceiveDialog = false }, enabled = !receiveBusy) {
+                        Text(tx("Cancel"))
+                    }
+                }
+            },
+        )
+    }
+    if (!showReceiveDialog && beamSession == null && receiveError != null) {
+        AlertDialog(
+            onDismissRequest = { receiveError = null },
+            title = { Text(tx("DAWI Beam")) },
+            text = { Text(receiveError.orEmpty()) },
+            confirmButton = { TextButton(onClick = { receiveError = null }) { Text(tx("OK")) } },
+        )
+    }
     if (selectedPlaylist == null && quranSuggestionVisible && quranSuggestions.isNotEmpty()) {
         AlertDialog(
             onDismissRequest = {
@@ -399,91 +503,6 @@ fun PlaylistScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
-                            )
-                        }
-                        beamSession?.let { session ->
-                            AlertDialog(
-                                onDismissRequest = {
-                                    beamServer?.stop()
-                                    beamServer = null
-                                    beamSession = null
-                                },
-                                title = { Text(tx("DAWI Beam")) },
-                                text = {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Image(
-                                            bitmap = session.qrBitmap.asImageBitmap(),
-                                            contentDescription = tx("DAWI Beam QR code"),
-                                            modifier = Modifier.size(220.dp),
-                                        )
-                                        Text(tx("Scan this code on the receiving device."), color = TextMuted)
-                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                            Text("${tx("Fallback code")}: ${session.fallbackCode}", color = TextPrimary, fontWeight = FontWeight.Bold)
-                                            Text(session.manifestUrl, color = TextMuted, fontSize = 10.sp)
-                                        }
-                                    }
-                                },
-                                confirmButton = {
-                                    TextButton(onClick = {
-                                        beamServer?.stop()
-                                        beamServer = null
-                                        beamSession = null
-                                    }) { Text(tx("Close")) }
-                                },
-                            )
-                        }
-                        if (showReceiveDialog) {
-                            AlertDialog(
-                                onDismissRequest = { if (!receiveBusy) showReceiveDialog = false },
-                                title = { Text(tx("Receive Playlist (QR)")) },
-                                text = {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(tx("Scan a sender QR or enter its address and six-digit code."), color = TextMuted, fontSize = 12.sp)
-                                        OutlinedTextField(
-                                            value = receiveAddress,
-                                            onValueChange = { receiveAddress = it },
-                                            label = { Text(tx("Beam address")) },
-                                            singleLine = true,
-                                            enabled = !receiveBusy,
-                                        )
-                                        OutlinedTextField(
-                                            value = receiveCode,
-                                            onValueChange = { receiveCode = it.filter(Char::isDigit).take(6) },
-                                            label = { Text(tx("Fallback code")) },
-                                            singleLine = true,
-                                            enabled = !receiveBusy,
-                                        )
-                                        if (receiveError != null) {
-                                            Text(receiveError!!, color = Color(0xFFFF9D8F), fontSize = 12.sp)
-                                        }
-                                    }
-                                },
-                                confirmButton = {
-                                    TextButton(
-                                        onClick = ::importBeamPlaylist,
-                                        enabled = !receiveBusy && receiveAddress.isNotBlank(),
-                                    ) {
-                                        Text(tx(if (receiveBusy) "Receiving…" else "Receive"))
-                                    }
-                                },
-                                dismissButton = {
-                                    Row {
-                                        TextButton(onClick = ::scanBeamQr, enabled = !receiveBusy) {
-                                            Text(tx("Scan QR"))
-                                        }
-                                        TextButton(onClick = { showReceiveDialog = false }, enabled = !receiveBusy) {
-                                            Text(tx("Cancel"))
-                                        }
-                                    }
-                                },
-                            )
-                        }
-                        if (!showReceiveDialog && beamSession == null && receiveError != null) {
-                            AlertDialog(
-                                onDismissRequest = { receiveError = null },
-                                title = { Text(tx("DAWI Beam")) },
-                                text = { Text(receiveError.orEmpty()) },
-                                confirmButton = { TextButton(onClick = { receiveError = null }) { Text(tx("OK")) } },
                             )
                         }
                     }
@@ -603,6 +622,18 @@ fun PlaylistScreen(
                 Icon(Icons.Rounded.QrCode, contentDescription = null)
                 Spacer(Modifier.size(7.dp))
                 Text(tx("Receive Playlist (QR)"))
+            }
+            TextButton(
+                onClick = {
+                    quranSuggestionVisible = false
+                    receiveAddress = ""
+                    receiveCode = ""
+                    receiveError = null
+                    showReceiveDialog = true
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(tx("Enter address manually"))
             }
             if (smartPlaylists.isNotEmpty()) {
                 LazyRow(
