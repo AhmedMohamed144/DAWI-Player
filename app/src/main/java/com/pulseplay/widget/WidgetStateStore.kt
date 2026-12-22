@@ -8,6 +8,10 @@ import android.media.MediaMetadataRetriever
 import android.util.Log
 import android.net.Uri
 import android.util.AtomicFile
+import android.os.Build
+import android.util.Size
+import android.provider.MediaStore
+import android.content.ContentUris
 import androidx.compose.ui.graphics.toArgb
 import com.pulseplay.library.MediaEntry
 import com.pulseplay.ui.theme.PulsePalette
@@ -18,15 +22,17 @@ import java.io.FileOutputStream
 
 data class WidgetState(
     val title: String = "DAWI",
-    val artist: String = "Your music, at a glance",
-    val container: Int = android.graphics.Color.rgb(24, 18, 54),
-    val primary: Int = android.graphics.Color.rgb(47, 245, 168),
+    val artist: String = "Tap to listen",
+    val container: Int = android.graphics.Color.rgb(22, 13, 51),
+    val primary: Int = android.graphics.Color.rgb(47, 247, 181),
     val onContainer: Int = android.graphics.Color.WHITE,
-    val progress: Int = android.graphics.Color.rgb(47, 245, 168),
+    val progress: Int = android.graphics.Color.rgb(47, 247, 181),
     val dark: Boolean = true,
     val glassy: Boolean = false,
     val playing: Boolean = false,
     val favorite: Boolean = false,
+    val shuffleModeEnabled: Boolean = false,
+    val repeatMode: Int = 0,
     val positionMs: Long = 0L,
     val durationMs: Long = 1L,
 )
@@ -38,7 +44,7 @@ object WidgetStateStore {
         val prefs = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
         return WidgetState(
             title = prefs.getString("title", "DAWI").orEmpty(),
-            artist = prefs.getString("artist", "Your music, at a glance").orEmpty(),
+            artist = prefs.getString("artist", "Tap to listen").orEmpty(),
             container = prefs.getInt("container", WidgetState().container),
             primary = prefs.getInt("primary", WidgetState().primary),
             onContainer = prefs.getInt("on_container", WidgetState().onContainer),
@@ -47,6 +53,8 @@ object WidgetStateStore {
             glassy = prefs.getBoolean("glassy", false),
             playing = prefs.getBoolean("playing", false),
             favorite = prefs.getBoolean("favorite", false),
+            shuffleModeEnabled = prefs.getBoolean("shuffle", false),
+            repeatMode = prefs.getInt("repeat_mode", 0).coerceIn(0, 2),
             positionMs = prefs.getLong("position", 0L),
             durationMs = prefs.getLong("duration", 1L).coerceAtLeast(1L),
         )
@@ -63,10 +71,11 @@ object WidgetStateStore {
         glassy: Boolean,
     ) = withContext(Dispatchers.IO) {
         val prefs = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        val previousKey = prefs.getString("media_key", null)
         val editor = prefs.edit()
             .putString("media_key", entry?.mediaKey)
             .putString("title", entry?.title?.takeIf(String::isNotBlank) ?: "DAWI")
-            .putString("artist", entry?.artist?.takeIf(String::isNotBlank) ?: "Your music, at a glance")
+            .putString("artist", entry?.artist?.takeIf(String::isNotBlank) ?: "Tap to listen")
             .putInt(
                 "container",
                 if (glassy) palette.surface.copy(alpha = 0.88f).toArgb() else palette.surface.toArgb(),
@@ -81,7 +90,14 @@ object WidgetStateStore {
             .putLong("duration", durationMs.coerceAtLeast(1L))
             .putBoolean("favorite", favorite)
         if (entry != null) {
-            saveArtwork(context, readArtwork(context, entry))
+            val artwork = readArtwork(context, entry)
+            if (artwork != null || previousKey != entry.mediaKey) {
+                try {
+                    saveArtwork(context, artwork)
+                } catch (error: Exception) {
+                    Log.w("DAWI_WIDGET", "Could not persist widget artwork for ${entry.mediaKey}", error)
+                }
+            }
         } else {
             artworkFile(context).delete()
         }
@@ -109,29 +125,46 @@ object WidgetStateStore {
         artist: String,
         album: String,
         uri: Uri?,
+        artworkData: ByteArray? = null,
         playing: Boolean,
         positionMs: Long,
         durationMs: Long,
+        shuffleModeEnabled: Boolean,
+        repeatMode: Int,
     ) {
         val prefs = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
         val isNewTrack = prefs.getString("media_key", null) != mediaKey
         val editor = prefs.edit()
             .putString("media_key", mediaKey)
             .putBoolean("playing", playing)
+            .putBoolean("shuffle", shuffleModeEnabled)
+            .putInt("repeat_mode", repeatMode.coerceIn(0, 2))
             .putLong("position", positionMs.coerceAtLeast(0L))
             .putLong("duration", durationMs.coerceAtLeast(1L))
-        if (isNewTrack) {
+        if (isNewTrack || !artworkFile(context).exists()) {
             val bitmap = if (mediaKey != null && uri != null) {
                 val id = mediaKey.toLongOrNull() ?: 0L
-                readArtwork(context, MediaEntry(id, uri, title, artist, album, durationMs.coerceAtLeast(0L)))
+                readArtwork(
+                    context,
+                    MediaEntry(id, uri, title, artist, album, durationMs.coerceAtLeast(0L)),
+                    artworkData,
+                )
             } else null
-            saveArtwork(context, bitmap)
-            if (mediaKey == null) {
-                editor.putString("title", "DAWI").putString("artist", "Your music, at a glance")
-            } else {
-                editor.putString("title", title.ifBlank { "DAWI" })
-                    .putString("artist", artist.ifBlank { "Your music, at a glance" })
+            try {
+                saveArtwork(context, bitmap)
+            } catch (error: Exception) {
+                Log.w("DAWI_WIDGET", "Could not persist widget artwork for $mediaKey", error)
             }
+        }
+        if (mediaKey == null) {
+            editor.putString("title", "DAWI").putString("artist", "Tap to listen")
+        } else {
+            val cleanTitle = title.trim().ifBlank { "DAWI" }
+            val unknownArtist = artist.trim().let {
+                if (it.isBlank() || it.equals("<unknown>", ignoreCase = true)) "Audio" else it
+            }
+            editor.putString("title", cleanTitle)
+                .putString("artist", unknownArtist)
         }
         editor.apply()
         DawiWidgetProvider.refreshAll(context)
@@ -144,18 +177,82 @@ object WidgetStateStore {
 
     fun artworkFile(context: Context): File = File(context.filesDir, "widgets/album-art.jpg")
 
-    private fun readArtwork(context: Context, entry: MediaEntry): Bitmap? {
+    private fun readArtwork(context: Context, entry: MediaEntry, artworkData: ByteArray? = null): Bitmap? {
         val coverPath = entry.customCoverPath ?: entry.albumCoverPath
-        if (coverPath != null) decodeScaledFile(coverPath)?.let { return it }
+        if (coverPath != null) decodeScaledFile(coverPath)?.let {
+            Log.i("DAWI_WIDGET", "Artwork source: custom cover for ${entry.mediaKey}")
+            return it
+        }
+        artworkData?.let(::decodeScaledBytes)?.let {
+            Log.i("DAWI_WIDGET", "Artwork source: embedded metadata bytes for ${entry.mediaKey}")
+            return it
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val albumId = context.contentResolver.query(
+                    entry.uri,
+                    arrayOf(MediaStore.Audio.Media.ALBUM_ID),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getLong(0) else null
+                }
+                if (albumId != null && albumId > 0L) {
+                    val albumUri = ContentUris.withAppendedId(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, albumId)
+                    context.contentResolver.loadThumbnail(albumUri, Size(512, 512), null)?.let {
+                        Log.i("DAWI_WIDGET", "Artwork source: MediaStore album thumbnail for ${entry.mediaKey}")
+                        return it
+                    }
+                }
+                context.contentResolver.loadThumbnail(entry.uri, Size(512, 512), null)?.let {
+                    Log.i("DAWI_WIDGET", "Artwork source: MediaStore track thumbnail for ${entry.mediaKey}")
+                    return it
+                }
+            } catch (error: Exception) {
+                Log.d("DAWI_WIDGET", "MediaStore artwork thumbnail unavailable for ${entry.mediaKey}", error)
+            }
+        }
+        decodeScaledStream(context, entry.uri)?.let {
+            Log.i("DAWI_WIDGET", "Artwork source: content stream for ${entry.mediaKey}")
+            return it
+        }
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(context, entry.uri)
-            retriever.embeddedPicture?.let(::decodeScaledBytes)
+            retriever.embeddedPicture?.let(::decodeScaledBytes)?.also {
+                Log.i("DAWI_WIDGET", "Artwork source: retriever embedded picture for ${entry.mediaKey}")
+            } ?: if (entry.isVideo) {
+                retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { frame ->
+                    Log.i("DAWI_WIDGET", "Artwork source: video frame for ${entry.mediaKey}")
+                    scaleBitmap(frame)
+                }
+            } else {
+                Log.i("DAWI_WIDGET", "No artwork found for ${entry.mediaKey}; ambient fallback will be used.")
+                null
+            }
         } catch (error: RuntimeException) {
             Log.w("DawiWidgetState", "Could not read album artwork for widget", error)
             null
         } finally {
             retriever.release()
+        }
+    }
+
+    private fun decodeScaledStream(context: Context, uri: android.net.Uri): Bitmap? {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 512) sample *= 2
+            val decoded = context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+            } ?: return null
+            scaleBitmap(decoded)
+        } catch (error: Exception) {
+            Log.d("DAWI_WIDGET", "Content-stream artwork unavailable for $uri", error)
+            null
         }
     }
 

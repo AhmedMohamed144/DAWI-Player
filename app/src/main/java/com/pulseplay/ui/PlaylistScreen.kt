@@ -2,6 +2,9 @@
 
 package com.pulseplay.ui
 
+import androidx.compose.ui.res.stringResource
+import com.pulseplay.R
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -125,11 +128,6 @@ import java.util.Locale
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.pulseplay.library.isUnknownSentinel
-import com.pulseplay.ui.theme.Elevated
-import com.pulseplay.ui.theme.Ink
-import com.pulseplay.ui.theme.Surface
-import com.pulseplay.ui.theme.TextMuted
-import com.pulseplay.ui.theme.TextPrimary
 import com.pulseplay.ui.theme.PulsePalette
 import com.pulseplay.ui.theme.PulseTheme
 import com.pulseplay.ui.theme.pulsePalette
@@ -238,16 +236,16 @@ fun PlaylistScreen(
             album = album,
             durationMs = track.durationMs,
         )
-    val beamScanPrompt = tx("Scan DAWI Beam QR")
-    val cameraPermissionMessage = tx("Camera permission is needed to scan a DAWI Beam QR.")
-    val addTracksBeforeShareMessage = tx("Add tracks before sharing this playlist.")
-    val beamStartFailureMessage = tx("Could not start DAWI Beam.")
-    val beamReceiveFailureMessage = tx("Could not receive this playlist.")
-    val beamInvalidAddressMessage = tx("Enter a valid Beam IP:Port or address.")
-    val beamNotSameLanMessage = tx(DawiBeamNetwork.NOT_SAME_LAN_MESSAGE)
-    val beamInvalidCodeMessage = tx(DawiBeamNetwork.INVALID_CODE_MESSAGE)
-    val beamCancelledMessage = tx("Transfer cancelled.")
-    val beamCancelledKeptMessage = tx("Transfer cancelled. Completed tracks were kept.")
+    val beamScanPrompt = stringResource(R.string.scan_dawi_beam_qr)
+    val cameraPermissionMessage = stringResource(R.string.camera_permission_is_needed_to_scan_a_dawi_beam_qr)
+    val addTracksBeforeShareMessage = stringResource(R.string.add_tracks_before_sharing_this_playlist)
+    val beamStartFailureMessage = stringResource(R.string.could_not_start_dawi_beam)
+    val beamReceiveFailureMessage = stringResource(R.string.could_not_receive_this_playlist)
+    val beamInvalidAddressMessage = stringResource(R.string.enter_a_valid_beam_ip_port_or_address)
+    val beamNotSameLanMessage = stringResource(R.string.beam_not_same_lan)
+    val beamInvalidCodeMessage = stringResource(R.string.beam_invalid_code)
+    val beamCancelledMessage = stringResource(R.string.transfer_cancelled)
+    val beamCancelledKeptMessage = stringResource(R.string.transfer_cancelled_completed_tracks_were_kept)
     fun localizeBeamError(error: Throwable, fallback: String): String = when {
         error is DawiBeamException && error.code == DawiBeamErrorCode.NOT_SAME_LAN -> beamNotSameLanMessage
         error is DawiBeamException && error.code == DawiBeamErrorCode.INVALID_CODE -> beamInvalidCodeMessage
@@ -413,15 +411,15 @@ fun PlaylistScreen(
     pendingDelete?.let { playlist ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text(tx("Delete this playlist?")) },
-            text = { Text(tx("This removes the playlist from this device. Audio files stay where they are.")) },
+            title = { Text(stringResource(R.string.delete_this_playlist)) },
+            text = { Text(stringResource(R.string.this_removes_the_playlist_from_this_device_audio_files_stay_where_they_are)) },
             confirmButton = {
                 TextButton(onClick = {
                     onDelete(playlist)
                     pendingDelete = null
-                }) { Text(tx("Delete"), color = Color(0xFFFF9D8F)) }
+                }) { Text(stringResource(R.string.delete), color = Color(0xFFFF9D8F)) }
             },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(tx("Cancel")) } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 
@@ -430,12 +428,12 @@ fun PlaylistScreen(
             onDismissRequest = { infoTrack = null },
             title = { Text(track.title) },
             text = {
-                val artist = if (isUnknownSentinel(track.artist)) tx("Unknown artist") else track.artist
+                val artist = if (isUnknownSentinel(track.artist)) stringResource(R.string.unknown_artist) else track.artist
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Text("$artist\n${tx("Duration")}: ${ltrIsolate(com.pulseplay.library.formatClock(track.durationMs))}")
+                    Text("$artist\n${stringResource(R.string.duration)}: ${ltrIsolate(com.pulseplay.library.formatClock(track.durationMs))}")
                 }
             },
-            confirmButton = { TextButton(onClick = { infoTrack = null }) { Text(tx("Close")) } },
+            confirmButton = { TextButton(onClick = { infoTrack = null }) { Text(stringResource(R.string.close)) } },
         )
     }
     beamSession?.let { session ->
@@ -445,14 +443,14 @@ fun PlaylistScreen(
                 beamServer = null
                 beamSession = null
             },
-            title = { Text(tx("DAWI Beam")) },
+            title = { Text(stringResource(R.string.dawi_beam)) },
             text = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface).padding(3.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(palette.surface).padding(3.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        listOf("QR Code" to true, "6-digit code" to false).forEach { (label, isQr) ->
+                        listOf(R.string.qr_code to true, R.string.six_digit_code to false).forEach { (labelRes, isQr) ->
                             val selected = senderModeQr == isQr
                             Box(
                                 Modifier.weight(1f).clip(RoundedCornerShape(11.dp))
@@ -462,8 +460,8 @@ fun PlaylistScreen(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    tx(label),
-                                    color = if (selected) palette.onAccent() else TextMuted,
+                                    stringResource(labelRes),
+                                    color = if (selected) palette.onAccent() else palette.textMuted,
                                     fontSize = 12.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 )
@@ -478,24 +476,24 @@ fun PlaylistScreen(
                         ) {
                             Image(
                                 bitmap = session.qrBitmap.asImageBitmap(),
-                                contentDescription = tx("DAWI Beam QR code"),
+                                contentDescription = stringResource(R.string.dawi_beam_qr_code),
                                 modifier = Modifier.size(220.dp),
                                 contentScale = ContentScale.FillBounds,
                                 filterQuality = FilterQuality.None,
                             )
                         }
-                        Text(tx("Scan this code on the receiving device."), color = TextMuted, fontSize = 12.sp)
+                        Text(stringResource(R.string.scan_this_code_on_the_receiving_device), color = palette.textMuted, fontSize = 12.sp)
                     } else {
                         Column(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface).padding(16.dp),
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(palette.surface).padding(16.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             if (session.deviceName.isNotBlank()) {
-                                Text(tx("Device name"), color = TextMuted, fontSize = 11.sp)
+                                Text(stringResource(R.string.device_name), color = palette.textMuted, fontSize = 11.sp)
                                 Text(
                                     session.deviceName,
-                                    color = TextPrimary,
+                                    color = palette.textPrimary,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -503,7 +501,7 @@ fun PlaylistScreen(
                                 )
                                 Spacer(Modifier.height(4.dp))
                             }
-                            Text(tx("Fallback code"), color = TextMuted, fontSize = 11.sp)
+                            Text(stringResource(R.string.fallback_code), color = palette.textMuted, fontSize = 11.sp)
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 Text(
                                     session.fallbackCode.chunked(3).joinToString(" "),
@@ -513,7 +511,7 @@ fun PlaylistScreen(
                                     letterSpacing = 3.sp,
                                 )
                             }
-                            Text(tx("Connect both devices to the same Wi-Fi or hotspot."), color = TextMuted, fontSize = 11.sp)
+                            Text(stringResource(R.string.connect_both_devices_to_the_same_wi_fi_or_hotspot), color = palette.textMuted, fontSize = 11.sp)
                         }
                     }
                 }
@@ -523,16 +521,17 @@ fun PlaylistScreen(
                     beamServer?.stop()
                     beamServer = null
                     beamSession = null
-                }) { Text(tx("Close")) }
+                }) { Text(stringResource(R.string.close)) }
             },
         )
     }
     if (showQrImporting) {
         BeamTransferProgressDialog(
-            title = tx("Receive Playlist (QR)"),
+            title = stringResource(R.string.receive_playlist_qr),
             progress = beamTransferProgress,
             cancelling = qrCancelling,
             accentColor = palette.accent,
+            palette = palette,
             onCancel = ::cancelQrReceive,
         )
     }
@@ -554,9 +553,9 @@ fun PlaylistScreen(
     if (!showReceiveDialog && !showQrImporting && beamSession == null && receiveError != null) {
         AlertDialog(
             onDismissRequest = { receiveError = null },
-            title = { Text(tx("DAWI Beam")) },
+            title = { Text(stringResource(R.string.dawi_beam)) },
             text = { Text(receiveError.orEmpty()) },
-            confirmButton = { TextButton(onClick = { receiveError = null }) { Text(tx("OK")) } },
+            confirmButton = { TextButton(onClick = { receiveError = null }) { Text(stringResource(R.string.ok)) } },
         )
     }
     if (selectedPlaylist == null && quranSuggestionVisible && quranSuggestions.isNotEmpty()) {
@@ -572,14 +571,14 @@ fun PlaylistScreen(
                         tint = palette.accent,
                         modifier = Modifier.size(26.dp),
                     )
-                    Text(tx("Organize Quran audio?"))
+                    Text(stringResource(R.string.organize_quran_audio))
                 }
             },
             text = {
                 Column(
                     Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
                 ) {
-                    Text(tx("Choose local tracks to add to قرآنيات."), color = TextMuted, fontSize = 12.sp)
+                    Text(stringResource(R.string.choose_local_tracks_to_add_to), color = palette.textMuted, fontSize = 12.sp)
                     quranSuggestions.forEach { entry ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
@@ -589,8 +588,8 @@ fun PlaylistScreen(
                                 },
                             )
                             Text(
-                                entry.displayTitle(tx("Untitled media")),
-                                color = TextPrimary,
+                                entry.displayTitle(stringResource(R.string.untitled_media)),
+                                color = palette.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
@@ -606,39 +605,39 @@ fun PlaylistScreen(
                         quranSuggestionVisible = false
                     },
                     enabled = selectedQuranIds.isNotEmpty(),
-                ) { Text(tx("Create قرآنيات")) }
+                ) { Text(stringResource(R.string.create_2)) }
             },
             dismissButton = {
                 TextButton(onClick = {
                     quranSuggestionVisible = false
-                }) { Text(tx("Not now")) }
+                }) { Text(stringResource(R.string.not_now)) }
             },
         )
     }
     pendingRemove?.let { track ->
         AlertDialog(
             onDismissRequest = { pendingRemove = null },
-            title = { Text(tx("Remove")) },
+            title = { Text(stringResource(R.string.remove)) },
             text = { Text(track.title) },
             confirmButton = {
                 TextButton(onClick = {
                     onRemoveTrack(track)
                     pendingRemove = null
-                }) { Text(tx("Remove")) }
+                }) { Text(stringResource(R.string.remove)) }
             },
-            dismissButton = { TextButton(onClick = { pendingRemove = null }) { Text(tx("Cancel")) } },
+            dismissButton = { TextButton(onClick = { pendingRemove = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 
     if (showCreateDialog) {
         AlertDialog(
             onDismissRequest = { showCreateDialog = false },
-            title = { Text(tx("New playlist")) },
+            title = { Text(stringResource(R.string.new_playlist)) },
             text = {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text(tx("Playlist name")) },
+                    label = { Text(stringResource(R.string.playlist_name)) },
                     singleLine = true,
                 )
             },
@@ -650,10 +649,10 @@ fun PlaylistScreen(
                         showCreateDialog = false
                     },
                     enabled = name.isNotBlank(),
-                ) { Text(tx("Create")) }
+                ) { Text(stringResource(R.string.create)) }
             },
             dismissButton = {
-                TextButton(onClick = { showCreateDialog = false }) { Text(tx("Cancel")) }
+                TextButton(onClick = { showCreateDialog = false }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }
@@ -664,7 +663,7 @@ fun PlaylistScreen(
                 modifier = Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(tx("YOUR COLLECTION"), color = TextMuted, fontSize = 11.sp, letterSpacing = 1.4.sp, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.your_collection), color = palette.textMuted, fontSize = 11.sp, letterSpacing = 1.4.sp, modifier = Modifier.weight(1f))
                 Button(
                     onClick = { showCreateDialog = true },
                     colors = ButtonDefaults.buttonColors(
@@ -674,7 +673,7 @@ fun PlaylistScreen(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, tint = palette.onAccent())
                     Spacer(Modifier.size(4.dp))
-                    Text(tx("Create a playlist"), color = palette.onAccent())
+                    Text(stringResource(R.string.create_a_playlist), color = palette.onAccent())
                 }
             }
             if (quranSuggestions.isNotEmpty()) {
@@ -694,13 +693,13 @@ fun PlaylistScreen(
                         modifier = Modifier.size(36.dp),
                     )
                     Column(Modifier.weight(1f)) {
-                        Text(tx("Organize Quran audio?"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                        Text(songCountLabel(quranSuggestions.size), color = TextMuted, fontSize = 12.sp)
+                        Text(stringResource(R.string.organize_quran_audio), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
+                        Text(songCountLabel(quranSuggestions.size), color = palette.textMuted, fontSize = 12.sp)
                     }
                     TextButton(onClick = {
                         onCreateQuran(quranSuggestions)
                         quranSuggestionVisible = false
-                    }) { Text(tx("Create قرآنيات"), color = palette.accent) }
+                    }) { Text(stringResource(R.string.create_2), color = palette.accent) }
                 }
             }
             if (errorMessage != null) {
@@ -712,7 +711,7 @@ fun PlaylistScreen(
             ) {
                 Icon(Icons.Rounded.QrCode, contentDescription = null)
                 Spacer(Modifier.size(7.dp))
-                Text(tx("Receive Playlist (QR)"))
+                Text(stringResource(R.string.receive_playlist_qr))
             }
             TextButton(
                 onClick = {
@@ -722,7 +721,7 @@ fun PlaylistScreen(
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(tx("Join with 6-digit code"))
+                Text(stringResource(R.string.join_with_6_digit_code))
             }
             if (smartPlaylists.isNotEmpty()) {
                 LazyRow(
@@ -732,7 +731,7 @@ fun PlaylistScreen(
                     items(smartPlaylists.take(5), key = { it.name }) { smart ->
                         Column(
                             Modifier.width(176.dp).clip(RoundedCornerShape(16.dp))
-                                .background(Surface).combinedClickable(onClick = { onOpenSmart(smart) })
+                                .background(palette.surface).combinedClickable(onClick = { onOpenSmart(smart) })
                                 .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
@@ -746,13 +745,20 @@ fun PlaylistScreen(
                                 }
                                 Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
                                 Text(
-                                    tx(smart.name),
-                                    color = TextPrimary,
+                                    when (smart.name) {
+                                        "Favorites" -> stringResource(R.string.smart_favorites)
+                                        "Recently Played" -> stringResource(R.string.smart_recently_played)
+                                        "Recently Added" -> stringResource(R.string.smart_recently_added)
+                                        "Most Played" -> stringResource(R.string.smart_most_played)
+                                        "Forgotten Gems" -> stringResource(R.string.smart_forgotten_gems)
+                                        else -> smart.name
+                                    },
+                                    color = palette.textPrimary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
-                            Text(songCountLabel(smart.tracks.size), color = TextMuted, fontSize = 11.sp)
+                            Text(songCountLabel(smart.tracks.size), color = palette.textMuted, fontSize = 11.sp)
                         }
                     }
                 }
@@ -760,9 +766,9 @@ fun PlaylistScreen(
             if (playlists.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Rounded.LibraryMusic, contentDescription = null, tint = TextMuted, modifier = Modifier.size(44.dp))
+                        Icon(Icons.Rounded.LibraryMusic, contentDescription = null, tint = palette.textMuted, modifier = Modifier.size(44.dp))
                         Spacer(Modifier.height(12.dp))
-                        Text(tx("Your playlists live on this device."), color = TextMuted)
+                        Text(stringResource(R.string.your_playlists_live_on_this_device), color = palette.textMuted)
                     }
                 }
             } else {
@@ -772,14 +778,14 @@ fun PlaylistScreen(
                 ) {
                     itemsIndexed(playlists, key = { _, playlist -> playlist.id }) { _, playlist ->
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(21.dp)).background(Surface)
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(21.dp)).background(palette.surface)
                                 .combinedClickable(onClick = { onOpen(playlist) })
                                 .padding(15.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
                                 Modifier.size(62.dp).clip(RoundedCornerShape(18.dp))
-                                    .background(Brush.linearGradient(listOf(palette.accent, palette.secondary, Elevated))),
+                                    .background(Brush.linearGradient(listOf(palette.accent, palette.secondary, palette.elevated))),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 val preview = previews[playlist.id]
@@ -801,12 +807,12 @@ fun PlaylistScreen(
                                 }
                             }
                             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                                Text(playlist.name, color = TextPrimary, fontWeight = FontWeight.Bold)
+                                Text(playlist.name, color = palette.textPrimary, fontWeight = FontWeight.Bold)
                                 val summary = summaries[playlist.id] ?: PlaylistSummary(0, 0L)
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                     Text(
-                                        playlistSummaryLabel(summary.trackCount, summary.totalDurationMs, LocalArabic.current),
-                                        color = TextMuted,
+                                        playlistSummaryLabel(summary.trackCount, summary.totalDurationMs),
+                                        color = palette.textMuted,
                                         fontSize = 12.sp,
                                         maxLines = 1,
                                     )
@@ -814,7 +820,7 @@ fun PlaylistScreen(
                                 trackPreviews[playlist.id].orEmpty().take(2).forEach { title ->
                                     Text(
                                         title,
-                                        color = TextMuted,
+                                        color = palette.textMuted,
                                         fontSize = 10.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -824,11 +830,11 @@ fun PlaylistScreen(
                             var menuExpanded by remember(playlist.id) { mutableStateOf(false) }
                             Box {
                                 IconButton(onClick = { menuExpanded = true }) {
-                                    Icon(Icons.Rounded.MoreVert, contentDescription = tx("More"), tint = TextMuted)
+                                    Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more), tint = palette.textMuted)
                                 }
                                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                                     DropdownMenuItem(
-                                        text = { Text(tx("Delete playlist")) },
+                                        text = { Text(stringResource(R.string.delete_playlist)) },
                                         onClick = {
                                             menuExpanded = false
                                             pendingDelete = playlist
@@ -848,14 +854,14 @@ fun PlaylistScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tx("Back to playlists"), tint = TextPrimary)
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back_to_playlists), tint = palette.textPrimary)
                 }
-                Text(tx("Back to playlists"), color = TextMuted, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.back_to_playlists), color = palette.textMuted, modifier = Modifier.weight(1f))
                 IconButton(onClick = { startBeamServer(selectedPlaylist, tracks) }) {
-                    Icon(Icons.Rounded.QrCode, contentDescription = tx("Share playlist by QR"), tint = palette.accent)
+                    Icon(Icons.Rounded.QrCode, contentDescription = stringResource(R.string.share_playlist_by_qr), tint = palette.accent)
                 }
                 IconButton(onClick = { onAddSongs(selectedPlaylist.id) }) {
-                    Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = tx("Add songs"), tint = palette.accent)
+                    Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = stringResource(R.string.add_songs), tint = palette.accent)
                 }
             }
             PlaylistHero(
@@ -874,15 +880,15 @@ fun PlaylistScreen(
             if (displayedTracks.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(tx("A playlist with room to grow."), color = TextMuted)
+                        Text(stringResource(R.string.a_playlist_with_room_to_grow), color = palette.textMuted)
                         Spacer(Modifier.height(10.dp))
-                        Button(onClick = { onAddSongs(selectedPlaylist.id) }) { Text(tx("Add local songs")) }
+                        Button(onClick = { onAddSongs(selectedPlaylist.id) }) { Text(stringResource(R.string.add_local_songs)) }
                     }
                 }
             } else {
                 Text(
-                    tx("tracks · drag to reorder"),
-                    color = TextMuted,
+                    stringResource(R.string.tracks_drag_to_reorder),
+                    color = palette.textMuted,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(start = 22.dp, top = 7.dp, bottom = 2.dp),
                 )
@@ -894,6 +900,7 @@ fun PlaylistScreen(
                     itemsIndexed(displayedTracks, key = { _, track -> track.mediaId }) { index, track ->
                         PlaylistTrackRow(
                             modifier = Modifier.animateItem(),
+                            palette = palette,
                             state = PlaylistTrackRowState(
                                 track = track,
                                 entry = localEntry(track, selectedPlaylist.name),
@@ -1042,7 +1049,7 @@ private fun PlaylistHero(
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(174.dp)
             .clip(RoundedCornerShape(22.dp))
-            .background(Brush.linearGradient(listOf(palette.accent.copy(alpha = 0.26f), Surface, palette.secondary.copy(alpha = 0.14f))))
+            .background(Brush.linearGradient(listOf(palette.accent.copy(alpha = 0.26f), palette.surface, palette.secondary.copy(alpha = 0.14f))))
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -1084,7 +1091,7 @@ private fun PlaylistHero(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
             Text(
                 title,
-                color = TextPrimary,
+                color = palette.textPrimary,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
@@ -1093,8 +1100,8 @@ private fun PlaylistHero(
             Spacer(Modifier.height(5.dp))
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Text(
-                    playlistSummaryLabel(tracks.size, totalDuration, LocalArabic.current),
-                    color = TextMuted,
+                    playlistSummaryLabel(tracks.size, totalDuration),
+                    color = palette.textMuted,
                     fontSize = 11.sp,
                     maxLines = 1,
                 )
@@ -1109,17 +1116,17 @@ private fun PlaylistHero(
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.size(3.dp))
-                    Text(tx("Play"), fontSize = 12.sp)
+                    Text(stringResource(R.string.play), fontSize = 12.sp)
                 }
                 FilledTonalButton(
                     onClick = { onShuffle(queue) },
                     enabled = queue.isNotEmpty(),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 5.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = palette.elevated, contentColor = TextPrimary),
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = palette.elevated, contentColor = palette.textPrimary),
                 ) {
                     Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(3.dp))
-                    Text(tx("Shuffle"), fontSize = 12.sp)
+                    Text(stringResource(R.string.shuffle), fontSize = 12.sp)
                 }
             }
         }
@@ -1131,6 +1138,7 @@ private fun PlaylistTrackRow(
     modifier: Modifier = Modifier,
     state: PlaylistTrackRowState,
     callbacks: PlaylistTrackRowCallbacks,
+    palette: PulsePalette,
 ) {
     val track = state.track
     val index = state.index
@@ -1164,7 +1172,7 @@ private fun PlaylistTrackRow(
     ) {
         Text(
             "≡",
-            color = if (state.isDragging) accent else TextMuted,
+            color = if (state.isDragging) accent else palette.textMuted,
             fontSize = 19.sp,
             modifier = Modifier.padding(end = 7.dp).pointerInput(Unit) {
                 var dragDistance = 0f
@@ -1192,28 +1200,28 @@ private fun PlaylistTrackRow(
         )
         Artwork(entry, Modifier.size(52.dp), accent = accent)
         Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
-            Text(entry.displayTitle(tx("Untitled media")), color = TextPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.ContentOrLtr))
-            Text(entry.displayArtist(tx("Unknown artist")), color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.ContentOrLtr))
+            Text(entry.displayTitle(stringResource(R.string.untitled_media)), color = palette.textPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.ContentOrLtr))
+            Text(entry.displayArtist(stringResource(R.string.unknown_artist)), color = palette.textMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.ContentOrLtr))
         }
         Box {
             androidx.compose.material3.IconButton(onClick = { menuExpanded = true }) {
-                Icon(Icons.Rounded.MoreVert, contentDescription = tx("More"), tint = TextMuted)
+                Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more), tint = palette.textMuted)
             }
             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                 DropdownMenuItem(
-                    text = { Text(tx("Play next")) },
+                    text = { Text(stringResource(R.string.play_next)) },
                     onClick = { menuExpanded = false; onPlayNext(entry) },
                 )
                 DropdownMenuItem(
-                    text = { Text(tx("Add to playlist")) },
+                    text = { Text(stringResource(R.string.add_to_playlist)) },
                     onClick = { menuExpanded = false; onAddTrack(entry) },
                 )
                 DropdownMenuItem(
-                    text = { Text(tx("Remove")) },
+                    text = { Text(stringResource(R.string.remove)) },
                     onClick = { menuExpanded = false; onRemove(track) },
                 )
                 DropdownMenuItem(
-                    text = { Text(tx("Track info")) },
+                    text = { Text(stringResource(R.string.track_info)) },
                     onClick = { menuExpanded = false; onInfo(track) },
                 )
             }
@@ -1230,21 +1238,21 @@ fun PlaylistPickerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tx("Add to playlist")) },
+        title = { Text(stringResource(R.string.add_to_playlist)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (playlists.isEmpty()) {
-                    Text(tx("Create a playlist to keep selected tracks together."))
+                    Text(stringResource(R.string.create_a_playlist_to_keep_selected_tracks_together))
                 }
                 playlists.forEach { playlist ->
                     TextButton(onClick = { onChoose(playlist) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(playlist.name, color = TextPrimary)
+                        Text(playlist.name, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onCreate) { Text(tx("New playlist")) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel")) } },
+        confirmButton = { TextButton(onClick = onCreate) { Text(stringResource(R.string.new_playlist)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -1265,10 +1273,10 @@ private fun JoinBeamDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val notSameLanText = tx(DawiBeamNetwork.NOT_SAME_LAN_MESSAGE)
-    val invalidCodeText = tx(DawiBeamNetwork.INVALID_CODE_MESSAGE)
-    val invalidAddressText = tx("Enter a valid Beam IP:Port or address.")
-    val receiveFailureText = tx("Could not receive this playlist.")
+    val notSameLanText = stringResource(R.string.beam_not_same_lan)
+    val invalidCodeText = stringResource(R.string.beam_invalid_code)
+    val invalidAddressText = stringResource(R.string.enter_a_valid_beam_ip_port_or_address)
+    val receiveFailureText = stringResource(R.string.could_not_receive_this_playlist)
     fun mapError(error: Throwable): String = when {
         error is DawiBeamException && error.code == DawiBeamErrorCode.NOT_SAME_LAN -> notSameLanText
         error is DawiBeamException && error.code == DawiBeamErrorCode.INVALID_CODE -> invalidCodeText
@@ -1397,15 +1405,15 @@ private fun JoinBeamDialog(
         is JoinBeamStep.SelectSender -> {
             AlertDialog(
                 onDismissRequest = onDismiss,
-                title = { Text(tx("Join with 6-digit code")) },
+                title = { Text(stringResource(R.string.join_with_6_digit_code)) },
                 text = {
                     Column(
                         Modifier.fillMaxWidth().heightIn(max = 320.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            if (hasLan) tx("Connect both devices to the same Wi-Fi or hotspot.") else notSameLanText,
-                            color = if (hasLan) TextMuted else Color(0xFFFF9D8F),
+                            if (hasLan) stringResource(R.string.connect_both_devices_to_the_same_wi_fi_or_hotspot) else notSameLanText,
+                            color = if (hasLan) palette.textMuted else Color(0xFFFF9D8F),
                             fontSize = 12.sp,
                         )
                         if (errorMessage != null) {
@@ -1421,16 +1429,16 @@ private fun JoinBeamDialog(
                                     strokeWidth = 2.dp,
                                     color = palette.accent,
                                 )
-                                Text(tx("Looking for nearby devices…"), color = TextMuted, fontSize = 12.sp)
+                                Text(stringResource(R.string.looking_for_nearby_devices), color = palette.textMuted, fontSize = 12.sp)
                             }
                         }
                         if (discoveredSenders.isEmpty()) {
                             Column(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Surface).padding(14.dp),
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(palette.surface).padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Text(tx("No nearby senders found yet."), color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                Text(tx("Open Share playlist by QR on the other device."), color = TextMuted, fontSize = 11.sp)
+                                Text(stringResource(R.string.no_nearby_senders_found_yet), color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                Text(stringResource(R.string.open_share_playlist_by_qr_on_the_other_device), color = palette.textMuted, fontSize = 11.sp)
                             }
                         } else {
                             Column(
@@ -1441,7 +1449,7 @@ private fun JoinBeamDialog(
                                     Row(
                                         Modifier.fillMaxWidth()
                                             .clip(RoundedCornerShape(12.dp))
-                                            .background(Surface)
+                                            .background(palette.surface)
                                             .clickable {
                                                 code = ""
                                                 errorMessage = null
@@ -1460,23 +1468,24 @@ private fun JoinBeamDialog(
                                         Column(Modifier.weight(1f)) {
                                             Text(
                                                 sender.deviceName,
-                                                color = TextPrimary,
+                                                color = palette.textPrimary,
                                                 fontSize = 14.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
+                                            val trackCountText = if (sender.trackCount > 0) trackCountLabel(sender.trackCount) else null
                                             val subtitle = buildString {
                                                 if (sender.playlistName.isNotBlank()) append(sender.playlistName)
-                                                if (sender.trackCount > 0) {
+                                                if (trackCountText != null) {
                                                     if (isNotEmpty()) append(" · ")
-                                                    append(trackCountLabel(sender.trackCount))
+                                                    append(trackCountText)
                                                 }
                                             }
                                             if (subtitle.isNotBlank()) {
                                                 Text(
                                                     subtitle,
-                                                    color = TextMuted,
+                                                    color = palette.textMuted,
                                                     fontSize = 11.sp,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
@@ -1490,7 +1499,7 @@ private fun JoinBeamDialog(
                     }
                 },
                 confirmButton = {},
-                dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel")) } },
+                dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
             )
         }
         is JoinBeamStep.EnterCode -> {
@@ -1502,12 +1511,12 @@ private fun JoinBeamDialog(
                         if (current.sender.playlistName.isNotBlank()) {
                             Text(current.sender.playlistName, color = palette.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         }
-                        Text(tx("Enter the 6-digit code shown on the sender."), color = TextMuted, fontSize = 12.sp)
+                        Text(stringResource(R.string.enter_the_6_digit_code_shown_on_the_sender), color = palette.textMuted, fontSize = 12.sp)
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             OutlinedTextField(
                                 value = code,
                                 onValueChange = { code = it.filter(Char::isDigit).take(6) },
-                                label = { Text(tx("Fallback code")) },
+                                label = { Text(stringResource(R.string.fallback_code)) },
                                 singleLine = true,
                                 enabled = !checking,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1524,7 +1533,7 @@ private fun JoinBeamDialog(
                         onClick = { submitCode(current.sender) },
                         enabled = !checking && code.length == 6,
                     ) {
-                        Text(tx(if (checking) "Checking…" else "Continue"))
+                        Text(stringResource(if (checking) R.string.checking else R.string.continue_action))
                     }
                 },
                 dismissButton = {
@@ -1534,7 +1543,7 @@ private fun JoinBeamDialog(
                             step = JoinBeamStep.SelectSender
                         },
                         enabled = !checking,
-                    ) { Text(tx("Back")) }
+                    ) { Text(stringResource(R.string.back)) }
                 },
             )
         }
@@ -1551,24 +1560,24 @@ private fun JoinBeamDialog(
                     ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Column(
-                                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Surface).padding(10.dp),
+                                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(palette.surface).padding(10.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Text(preview.matchedCount.toString(), color = Color(0xFF7BE0AD), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                                Text(tx("Already on device"), color = TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(stringResource(R.string.already_on_device), color = palette.textMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Column(
-                                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Surface).padding(10.dp),
+                                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(palette.surface).padding(10.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Text(preview.missingCount.toString(), color = palette.accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                                 Text(
                                     if (preview.missingCount > 0 && missingBytesLabel != null) {
-                                        "${tx("To transfer")} ($missingBytesLabel)"
+                                        "${stringResource(R.string.to_transfer)} ($missingBytesLabel)"
                                     } else {
-                                        tx("To transfer")
+                                        stringResource(R.string.to_transfer)
                                     },
-                                    color = TextMuted,
+                                    color = palette.textMuted,
                                     fontSize = 11.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1576,7 +1585,7 @@ private fun JoinBeamDialog(
                             }
                         }
                         if (preview.missingCount == 0) {
-                            Text(tx("No tracks need to be downloaded."), color = TextMuted, fontSize = 12.sp)
+                            Text(stringResource(R.string.no_tracks_need_to_be_downloaded), color = palette.textMuted, fontSize = 12.sp)
                         }
                         Column(
                             Modifier.fillMaxWidth().heightIn(max = 200.dp).verticalScroll(rememberScrollState()),
@@ -1585,7 +1594,7 @@ private fun JoinBeamDialog(
                             preview.matches.forEach { match ->
                                 val isMatched = match.localMediaId != null
                                 Row(
-                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Surface).padding(horizontal = 10.dp, vertical = 8.dp),
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(palette.surface).padding(horizontal = 10.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
@@ -1598,14 +1607,14 @@ private fun JoinBeamDialog(
                                     Column(Modifier.weight(1f)) {
                                         Text(
                                             match.remote.title,
-                                            color = TextPrimary,
+                                            color = palette.textPrimary,
                                             fontSize = 12.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
-                                            if (isMatched) tx("On device") else tx("Will transfer"),
-                                            color = TextMuted,
+                                            if (isMatched) stringResource(R.string.on_device) else stringResource(R.string.will_transfer),
+                                            color = palette.textMuted,
                                             fontSize = 10.sp,
                                         )
                                     }
@@ -1616,23 +1625,24 @@ private fun JoinBeamDialog(
                 },
                 confirmButton = {
                     TextButton(onClick = { startTransfer(preview) }) {
-                        Text(tx(if (preview.missingCount == 0) "Import" else "Transfer"))
+                        Text(stringResource(if (preview.missingCount == 0) R.string.import_action else R.string.transfer))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = {
                         errorMessage = null
                         step = JoinBeamStep.SelectSender
-                    }) { Text(tx("Back")) }
+                    }) { Text(stringResource(R.string.back)) }
                 },
             )
         }
         is JoinBeamStep.Transferring -> {
             BeamTransferProgressDialog(
-                title = tx("Transferring…"),
+                title = stringResource(R.string.transferring),
                 progress = current.progress,
                 cancelling = cancelling,
                 accentColor = palette.accent,
+                palette = palette,
                 onCancel = ::cancelTransfer,
             )
         }
@@ -1645,12 +1655,13 @@ private fun BeamTransferProgressDialog(
     progress: BeamTransferProgress?,
     cancelling: Boolean,
     accentColor: Color,
+    palette: PulsePalette,
     onCancel: () -> Unit,
 ) {
-    val arabic = LocalArabic.current
-    val trackWord = tx("Track")
-    val receivingText = tx("Receiving…")
-    val cancellingText = tx("Cancelling…")
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val trackWord = stringResource(R.string.track)
+    val receivingText = stringResource(R.string.receiving)
+    val cancellingText = stringResource(R.string.cancelling)
     AlertDialog(
         onDismissRequest = { if (!cancelling) onCancel() },
         title = { Text(title) },
@@ -1661,7 +1672,7 @@ private fun BeamTransferProgressDialog(
                         modifier = Modifier.fillMaxWidth(),
                         color = accentColor,
                     )
-                    Text(cancellingText, color = TextMuted, fontSize = 12.sp)
+                    Text(cancellingText, color = palette.textMuted, fontSize = 12.sp)
                 } else if (progress != null && progress.totalTracks > 0) {
                     LinearProgressIndicator(
                         progress = { progress.fraction.coerceIn(0f, 1f) },
@@ -1673,23 +1684,23 @@ private fun BeamTransferProgressDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val counterText = if (arabic) {
+                        val counterText = if (rtl) {
                             "$trackWord ${ltrIsolate("${progress.currentIndex} / ${progress.totalTracks}")}"
                         } else {
                             "$trackWord ${progress.currentIndex} / ${progress.totalTracks}"
                         }
-                        Text(counterText, color = TextMuted, fontSize = 12.sp)
+                        Text(counterText, color = palette.textMuted, fontSize = 12.sp)
                         val bytesLabel = formatBeamTransferBytes(progress.bytesTransferred, progress.totalBytes)
                         if (bytesLabel != null) {
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                Text(bytesLabel, color = TextMuted, fontSize = 11.sp)
+                                Text(bytesLabel, color = palette.textMuted, fontSize = 11.sp)
                             }
                         }
                     }
                     val subtitle = progress.currentFileName.ifBlank { receivingText }
                     Text(
                         subtitle,
-                        color = if (progress.currentFileName.isNotBlank()) TextPrimary else TextMuted,
+                        color = if (progress.currentFileName.isNotBlank()) palette.textPrimary else palette.textMuted,
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1702,7 +1713,7 @@ private fun BeamTransferProgressDialog(
                         modifier = Modifier.fillMaxWidth(),
                         color = accentColor,
                     )
-                    Text(receivingText, color = TextMuted, fontSize = 12.sp)
+                    Text(receivingText, color = palette.textMuted, fontSize = 12.sp)
                 }
             }
         },
@@ -1712,7 +1723,7 @@ private fun BeamTransferProgressDialog(
                 onClick = onCancel,
                 enabled = !cancelling,
             ) {
-                Text(tx("Cancel"))
+                Text(stringResource(R.string.cancel))
             }
         },
     )

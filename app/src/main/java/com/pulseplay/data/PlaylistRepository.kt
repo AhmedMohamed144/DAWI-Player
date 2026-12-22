@@ -12,6 +12,8 @@ class PlaylistRepository(private val database: PulsePlayDatabase) {
     fun observeTracks(playlistId: Long): Flow<List<PlaylistTrackEntity>> =
         dao.observeTracks(playlistId)
 
+    fun observeFavorites(): Flow<List<TrackStatsEntity>> = dao.observeFavorites()
+
     suspend fun createPlaylist(name: String): Long {
         val normalizedName = name.trim()
         require(normalizedName.isNotEmpty()) { "Playlist name cannot be empty." }
@@ -50,6 +52,57 @@ class PlaylistRepository(private val database: PulsePlayDatabase) {
 
     suspend fun removeTrack(playlistId: Long, mediaId: Long) =
         dao.removeTrack(playlistId, mediaId)
+
+    suspend fun pruneOrphanedTracks(liveTracks: Collection<LivePlaylistTrack>): Set<Long> =
+        database.withTransaction {
+            val allTracks = dao.getAllPlaylistTracks()
+            val liveIds = liveTracks.mapTo(mutableSetOf(), LivePlaylistTrack::mediaId)
+            val orphanedTracks = orphanedPlaylistTracks(allTracks, liveTracks)
+            orphanedTracks.forEach { track ->
+                dao.removeTrack(track.playlistId, track.mediaId)
+            }
+            val orphanedIds = orphanedTracks.asSequence()
+                .filterNot { it.mediaId in liveIds }
+                .map(PlaylistTrackEntity::mediaId)
+                .toMutableSet()
+            dao.getAllTrackStats().mapNotNullTo(orphanedIds) { stats ->
+                stats.mediaKey.toLongOrNull()?.takeUnless(liveIds::contains)
+            }
+            orphanedIds.forEach { mediaId ->
+                dao.removeTrackEverywhere(mediaId)
+                dao.deleteTrackStats(mediaId.toString())
+                dao.deletePlayEvents(mediaId.toString())
+                dao.deleteLyricsCache(mediaId.toString())
+                dao.deleteTrackOverride(mediaId.toString())
+                dao.deleteTrackBookmark(mediaId.toString())
+            }
+            val prunedKeys = orphanedTracks.mapTo(mutableSetOf()) { it.playlistId to it.mediaId }
+            compactPlaylistPositions(
+                allTracks.filterNot { track ->
+                    track.mediaId in orphanedIds || (track.playlistId to track.mediaId) in prunedKeys
+                },
+            )
+            orphanedIds
+        }
+
+    suspend fun removeDeletedTrack(mediaId: Long) {
+        database.withTransaction {
+            dao.removeTrackEverywhere(mediaId)
+            dao.deleteTrackStats(mediaId.toString())
+            dao.deletePlayEvents(mediaId.toString())
+            dao.deleteLyricsCache(mediaId.toString())
+            dao.deleteTrackOverride(mediaId.toString())
+            dao.deleteTrackBookmark(mediaId.toString())
+        }
+    }
+
+    private suspend fun compactPlaylistPositions(tracks: List<PlaylistTrackEntity>) {
+        tracks.groupBy(PlaylistTrackEntity::playlistId).forEach { (playlistId, playlistTracks) ->
+            playlistTracks.sortedBy(PlaylistTrackEntity::position).forEachIndexed { index, track ->
+                if (track.position != index) dao.updateTrackPosition(playlistId, track.mediaId, index)
+            }
+        }
+    }
 
     suspend fun deletePlaylist(playlistId: Long) =
         dao.deletePlaylist(playlistId)

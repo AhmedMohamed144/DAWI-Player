@@ -10,7 +10,6 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.pulseplay.MainActivity
-import com.pulseplay.ui.tx
 
 class InactivityReminderJobService : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
@@ -32,9 +31,8 @@ class InactivityReminderJobService : JobService() {
         }
         val name = getSharedPreferences("pulseplay_settings", MODE_PRIVATE)
             .getString("first_name", "").orEmpty().trim()
-        val arabic = getSharedPreferences("pulseplay_settings", MODE_PRIVATE).getBoolean("arabic", false)
-        val greeting = tx("Your music is here when you need it", arabic) +
-            name.takeIf(String::isNotBlank)?.let { if (arabic) "، $it" else ", $it" }.orEmpty()
+        val greeting = getString(com.pulseplay.R.string.your_music_is_here_when_you_need_it) +
+            name.takeIf(String::isNotBlank)?.let { getString(com.pulseplay.R.string.reminder_name_suffix, it) }.orEmpty()
         val openApp = PendingIntent.getActivity(
             this,
             0,

@@ -13,7 +13,7 @@ object InactivityReminderScheduler {
 
     fun update(context: Context, frequency: String) {
         val scheduler = context.getSystemService(JobScheduler::class.java)
-            ?: throw IllegalStateException("Android's job scheduler is unavailable.")
+            ?: throw IllegalStateException(context.getString(com.pulseplay.R.string.scheduler_unavailable))
         if (frequency == "off") {
             scheduler.cancel(JOB_ID)
             return
@@ -21,14 +21,14 @@ object InactivityReminderScheduler {
         val interval = when (frequency) {
             "3days" -> THREE_DAYS_MS
             "weekly" -> WEEK_MS
-            else -> throw IllegalArgumentException("Unknown inactivity reminder frequency.")
+            else -> throw IllegalArgumentException(context.getString(com.pulseplay.R.string.scheduler_unknown_frequency))
         }
         val job = JobInfo.Builder(JOB_ID, ComponentName(context, InactivityReminderJobService::class.java))
             .setPeriodic(interval)
             .setPersisted(false)
             .build()
         if (scheduler.schedule(job) != JobScheduler.RESULT_SUCCESS) {
-            throw IllegalStateException("Android could not schedule the inactivity reminder.")
+            throw IllegalStateException(context.getString(com.pulseplay.R.string.scheduler_schedule_failed))
         }
     }
 

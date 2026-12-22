@@ -204,3 +204,80 @@
 - Added an on-demand GitHub Releases check with Strict Offline gating and safe generic handling for unavailable/private releases. `Strings.kt`, Gradle dependencies, permissions, and KAPT setup were unchanged.
 - Verification: `.\gradlew.bat --no-daemon :app:assembleDebug testDebugUnitTest` **BUILD SUCCESSFUL**; **47 passed, 0 failed, 0 errors, 0 skipped**. Audited 61 Compose declarations (maximum 8 parameters); merged manifest has neither `RECORD_AUDIO` nor `SYSTEM_ALERT_WINDOW`.
 - APK: `app\build\outputs\apk\debug\app-debug.apk`, **24,598,212 bytes** (23.46 MiB), package `com.dawi.player`.
+
+## 2026-12-21 - Batch 1 playback, playlist, and widget fixes
+
+- Pruned playlist entries whose MediaStore ID/URI is deleted, trashed, or inaccessible on startup/rescan; successful delete/trash results now clean all playlists, track stats/favorites/recents, and the active queue.
+- Scoped resume positions to cold-start restoration of the exact last track session. Normal selection starts at 0 ms; persisted queue/session state is capped at 200 items and includes position, repeat, and shuffle. Added mini-player fallback loading and Media3 playback resumption.
+- Polished Media3 session activity, monochrome notification icon, embedded artwork, and Previous/Play-Pause/Next plus Favorite/Shuffle controls.
+- Reworked widget controls and artwork rendering; added explicit unique PendingIntents using `FLAG_UPDATE_CURRENT | FLAG_IMMUTABLE`, Android 12+ preview layouts, and illustrated fallback previews.
+- Verification: `.\gradlew.bat --no-daemon :app:assembleDebug testDebugUnitTest` **BUILD SUCCESSFUL**; **50 passed, 0 failed, 0 errors, 0 skipped**. Merged debug manifest has neither `RECORD_AUDIO` nor `SYSTEM_ALERT_WINDOW`; widget PendingIntents use explicit components and the required flags. KAPT retained; no dependency or permission changes.
+
+## 2026-12-21 - Player thread-access crash fix
+
+- Root cause: `updateWidgetState()` read `shuffleModeEnabled` and `repeatMode` from ExoPlayer inside `Dispatchers.IO`; the favorite custom-command coroutine also read the current item and duration from `session.player` on IO.
+- Captured widget player state as an immutable snapshot on `Dispatchers.Main.immediate`, then dispatched only that snapshot to IO for widget artwork/preferences work. Canceled superseded widget updates and serialized any in-flight writes. Moved MediaSession/Player reads and widget-originated custom-command dispatch to Main; annotated session persistence as Main-thread-only.
+- Added `WidgetPlaybackSnapshotTest`, verifying snapshot capture and IO update execute on separate dispatchers and IO receives the immutable captured values. Audited widget/notification intents: explicit class-based targets, no `com.pulseplay` app-package targets; merged manifest still has no `RECORD_AUDIO` or `SYSTEM_ALERT_WINDOW`.
+- Verification: `.\gradlew.bat --no-daemon :app:assembleDebug testDebugUnitTest` **BUILD SUCCESSFUL**; **51 passed, 0 failed, 0 errors, 0 skipped**. KAPT retained; no permission or dependency changes.
+
+## 2026-12-22 - Widget crash fix and clean template rebuild
+
+- Root cause: widget `onReceive()` called `MediaController.Builder(...).buildAsync()`. Media3 then attempted `bindService()` using the restricted BroadcastReceiver context, producing `ReceiverCallNotAllowedException` on button taps.
+- Removed MediaController binding from widget providers. Widget controls now use explicit, package-scoped broadcast PendingIntents with unique `(widgetId, action)` request codes and `FLAG_UPDATE_CURRENT | FLAG_IMMUTABLE`; providers debounce each action for 200 ms, and PlaybackService serializes and executes the command on Main. Cold Play restores the saved queue/session; blocked FGS starts fall back to a `Theme.NoDisplay` trampoline.
+- Replaced the five legacy provider/layout variants with exactly three templates: 4x1 Compact Bar, 4x2 Now Playing Card, and 2x2 Mini Square. Each gets one rounded Canvas bitmap rendered on IO (max 253,440 bytes), with an art thumbnail/backdrop, contrast treatment, border, ambient fallback, and card progress baked in; crisp labels and vector controls remain RemoteViews overlays. Serialized, generation-checked rendering drops stale updates.
+- Generated picker previews: `widget_preview_bar.png`, `widget_preview_card.png`, and `widget_preview_square.png` in `app/src/main/res/drawable-nodpi/`; removed `previewLayout` from all three widget info XMLs and set their grid sizing and clean initial layouts.
+- Added five focused widget tests for per-action debounce, command single-flight, bitmap budget, explicit package/service routing, and empty/restored display text. Verification: `.\gradlew.bat --no-daemon :app:assembleDebug testDebugUnitTest` **BUILD SUCCESSFUL**; **56 passed, 0 failed, 0 errors, 0 skipped**. Grep found no `MediaController.Builder` or `bindService()` in widget/provider code; merged manifest has 3 widget providers and neither `RECORD_AUDIO` nor `SYSTEM_ALERT_WINDOW`. KAPT retained; no KSP, Glance, dependency, permission, push, tag, or release changes.
+- APK: `app/build/outputs/apk/debug/app-debug.apk`, **28,756,626 bytes**. This is **+4,158,414 bytes** versus the latest APK size previously recorded in this log (**24,598,212 bytes**); the delta also includes pre-existing in-progress workspace changes/assets and is not attributable to widgets alone.
+
+## 2026-12-22 - Widget layout alignment and backdrop-only render pass
+
+- Rebuilt the three widget layouts around real sibling XML geometry: a separate 46dp compact-bar cover, a 54dp card cover, vertical text weights, real card ProgressBar, equal-weight transport slots, and LTR transport rows. The play/pause buttons now use `widget_play_circle` directly as their 40dp/48dp backgrounds with crisp dark vector icons and exact matching hitboxes.
+- Reworked `WidgetBitmapRenderer` into a pure rounded backdrop renderer driven by `AppWidgetManager` size options. Album artwork is downscaled and multi-pass blurred, blended under a balanced dark/light scrim, and capped to a 400x400 RGB_565 payload; compact rounded thumbnails remain separate XML sibling bitmaps at 128x128 ARGB_8888. No cover art, progress bar, play circle, logo, or control icon is baked into the backdrop.
+- Updated `widget_bar.xml`, `widget_card.xml`, `widget_square.xml`, `widget_play_circle.xml`, `widget_fallback_cover.xml`, `widget_progress.xml`, the play/pause vector assets, and `tools/generate_widget_previews.py`. The three preview PNGs were regenerated and all widget info XMLs retain `previewImage` with no `previewLayout`.
+- Added widget unit coverage for option-reactive backdrop dimensions and payload budget, blur dimension null/small safety, and compact thumbnail byte limits.
+- Verification: `.\gradlew.bat --no-daemon :app:assembleDebug testDebugUnitTest` **BUILD SUCCESSFUL**; **59 tests passed, 0 failed, 0 errors, 0 skipped**. Merged manifest audit found neither `RECORD_AUDIO` nor `SYSTEM_ALERT_WINDOW`; widget receiver source contains no `MediaController` or `bindService` calls. KAPT remains enabled; no KSP or dependency changes were made. No git push, tag, or GitHub Release was performed.
+
+## 2026-12-22 - Batch-wide widget, theme, localization, and audit pass
+
+- Widget root fixes: replaced the prohibited square `<View>` spacer with a core `FrameLayout`, added opaque dark/light `widget_backdrop_fallback` drawables to every backdrop, removed artist alpha dimming, added explicit title/artist colors and BiDi isolation, and moved core RemoteViews text/buttons ahead of optional artwork/backdrop rendering. Backdrop pixels use `ARGB_8888`, thumbnails remain `ARGB_8888`, and the payload budget is enforced below 350 KB. Each widget ID is isolated and logged; PendingIntents remain immutable, broadcast, package-routed via `context.packageName`, 200 ms debounced, and trampoline-fallback safe.
+- Playback metadata: widget state now updates on metadata and timeline callbacks as well as transition/play/pause/shuffle/repeat callbacks and keeps paused media items live. Filename, `<unknown>` artist, and Quran/audio fallbacks are cleaned in the persisted state path.
+- Curated 10-theme and 10-icon migration: reduced `PulseTheme.selectable` to exactly ten entries (DAWI Midnight/Pure AMOLED plus seven dark/light/editorial variants) and reduced launcher aliases/resources to ten. Saved removed theme names fall back to DAWI Midnight. Onboarding now includes optional Male/Female profile chips and the complete theme swatches.
+- Localization/native language: added `android:localeConfig`, changed `MainActivity` to `AppCompatActivity`, and added a 12-language native-name selector backed by `AppCompatDelegate.setApplicationLocales` plus persisted `app_locale`; resources cover `en`, `ar`, `es`, `fr`, `de`, `pt-rBR`, `tr`, `ru`, `zh-rCN`, `ja`, `ko`, and `hi`. Added 12 `.glb` assets to the existing models directory and exact rank/light/dark asset mapping. SceneView 2.3.4 was compatibility-checked but rejected instead of breaking kapt: its Kotlin 2.2 metadata conflicts with this project's Kotlin 2.0 + Room kapt processor, so no SceneView/Filament dependency is retained. The existing procedural fallback remains guarded and the asset mapping suite verifies all real GLB files.
+- Tests: added widget XML, preview, fallback, locale parity, manifest, alias, and GLB asset resource coverage.
+- Verification: `.\gradlew.bat --no-daemon :app:assembleDebug testDebugUnitTest` **BUILD SUCCESSFUL**; **65 passed, 0 failed, 0 errors, 0 skipped**.
+- APK: `app/build/outputs/apk/debug/app-debug.apk`, **29,696,095 bytes**.
+- Final audit: package `com.dawi.player`, compile SDK 35, KAPT retained, no KSP/Glance/Billing/SceneView/Filament dependency retained, no `RECORD_AUDIO` or `SYSTEM_ALERT_WINDOW`, three exported widget providers with `APPWIDGET_UPDATE`, `android:localeConfig` present. No MediaController.Builder/bindService calls exist in widget/provider source. No git push, tag, or GitHub Release was performed.
+
+## 2026-12-22 - Filament and widget device-fix pass
+
+- Filament: added a synchronized, idempotent `Utils.init()` call before `Engine.create()`, explicit JNI/asset/render diagnostics under `DAWI_3D`, touch orbit routing, lifecycle pause/resume frame scheduling, and viewer/UiHelper/Engine disposal. Dark themes choose the Sand/Gold `_light.glb`; light themes choose Basalt/Gold `_dark.glb`; manual override remains available. Rank chips now include scroll end padding, and the chess completion copy is neutral local-milestone wording.
+- Widgets: restricted app-opening PendingIntents to each template's `widget_info` area, preserving the existing widget geometry and button bounds. All six commands keep distinct actions and per-widget/per-action request codes; the receiver logs actions and the service restores a saved queue before handling any cold widget command. Previous restarts at 3 seconds, next wraps cleanly to queue start, repeat cycles OFF -> ALL -> ONE, and service logs execution under `DAWI_WIDGET`.
+- Widget theme/art: active palette and light/dark state continue flowing through `WidgetStateStore.updateFromApp()` and refresh all three providers. Artwork now checks user cover paths, embedded MediaItem artwork bytes, MediaStore album/track thumbnails, then `MediaMetadataRetriever`; existing ambient fallback and bitmap payload cap remain. The build remains KAPT-only with Filament `1.72.1` pinned for `filament-android`, `gltfio-android`, and `filament-utils-android`; no `filamat-android`.
+- Localization status audit (this pass): resource migration was not completed; each resource file still contains only the original 14 `<string>` keys. Exact key counts:
+
+  | Resource directory | `<string>` keys |
+  | --- | ---: |
+  | `values` | 14 |
+  | `values-ar` | 14 |
+  | `values-es` | 14 |
+  | `values-fr` | 14 |
+  | `values-de` | 14 |
+  | `values-pt-rBR` | 14 |
+  | `values-tr` | 14 |
+  | `values-ru` | 14 |
+  | `values-zh-rCN` | 14 |
+  | `values-ja` | 14 |
+  | `values-ko` | 14 |
+  | `values-hi` | 14 |
+
+  `Strings.kt` still contains the legacy English/Arabic UI copy, so non-Arabic UI translation and parity requirements remain outstanding.
+- Verification: `.\gradlew.bat --no-daemon :app:assembleDebug testDebugUnitTest` **BUILD SUCCESSFUL**; **71 passed, 0 failed, 0 errors, 0 skipped**. `zipalign -c -P 16 -v 4` passed, and ELF `PT_LOAD` checks found `p_align=0x4000` for Filament JNI libraries across all four packaged ABIs. Debug APK: **57,984,575 bytes**; the APK includes multiple ABIs, so use ABI splits or an Android App Bundle for Play distribution.
+- No git push, tag, or GitHub Release was performed.
+
+## 2026-12-22 - Remaining Qoder fixes
+
+- Fixed the missing `PulseTheme` import and corrected the `NowPlayingScreen` composable brace structure so its private helpers are top-level functions.
+- Implemented `DeepLinkTarget.Search` dispatch through `MediaSearchMatcher` for local songs, Quran surahs, artists, playlists, favorites, play-all, and shuffle queries. Playlist/category data is awaited before consuming a request; selected queues start at 0 ms. `MEDIA_PLAY_FROM_SEARCH` remains routed by the existing `MainActivity` manifest filter and `DeepLinkRequest.from`; no duplicate `PlaybackService` wiring was needed.
+- Added the 18 missing English string keys in all 11 non-English locales. XML parity check: all **643** English `<string>` keys are present exactly once in each locale.
+- Verification: `.\gradlew.bat --no-daemon :app:assembleDebug testDebugUnitTest` **BUILD SUCCESSFUL**; **85 passed, 0 failed, 0 errors, 0 skipped**.
+- Constraint audit: KAPT remains enabled; Filament `1.72.1` remains pinned for `filament-android`, `gltfio-android`, and `filament-utils-android` with no `filamat-android`; merged manifest has neither `RECORD_AUDIO` nor `SYSTEM_ALERT_WINDOW`. No push, tag, or GitHub Release was performed.

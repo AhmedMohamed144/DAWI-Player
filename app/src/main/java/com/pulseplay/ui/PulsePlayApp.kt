@@ -2,6 +2,9 @@
 
 package com.pulseplay.ui
 
+import androidx.compose.ui.res.stringResource
+import com.pulseplay.R
+
 import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
@@ -61,8 +64,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -111,12 +112,14 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.pulseplay.library.LocalMediaRepository
 import com.pulseplay.library.LibraryFilter
 import com.pulseplay.library.MediaEntry
 import com.pulseplay.library.passesLibrary
 import com.pulseplay.data.PlaylistEntity
+import com.pulseplay.data.LivePlaylistTrack
 import com.pulseplay.data.PlaylistRepository
 import com.pulseplay.data.PlaylistTrackEntity
 import com.pulseplay.data.PulsePlayDatabase
@@ -142,13 +145,14 @@ import com.pulseplay.DeepLinkTarget
 import com.pulseplay.widget.DawiWidgetProvider
 import com.pulseplay.widget.WidgetStateStore
 import com.pulseplay.playback.PlaybackAudioSession
+import com.pulseplay.playback.PlaybackSessionRules
+import com.pulseplay.playback.PlaybackSessionStore
+import com.pulseplay.playback.MediaSearchMatcher
+import com.pulseplay.playback.MediaSearchResult
+import com.pulseplay.playback.SearchPlaylist
+import com.pulseplay.playback.SearchTrack
 import com.pulseplay.playback.LyricsFetcher
 import com.pulseplay.notifications.InactivityReminderScheduler
-import com.pulseplay.ui.theme.Elevated
-import com.pulseplay.ui.theme.Ink
-import com.pulseplay.ui.theme.Surface
-import com.pulseplay.ui.theme.TextMuted
-import com.pulseplay.ui.theme.TextPrimary
 import com.pulseplay.ui.theme.PulseTheme
 import com.pulseplay.ui.theme.pulsePalette
 import com.pulseplay.ui.theme.readableOn
@@ -175,16 +179,16 @@ import com.pulseplay.data.AlbumOverrideEntity
 private fun saveProfileAvatar(context: android.content.Context, uri: Uri): String {
     val resolver = context.contentResolver
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    val boundsStream = resolver.openInputStream(uri) ?: throw IOException("The selected profile image could not be opened.")
+    val boundsStream = resolver.openInputStream(uri) ?: throw IOException(context.getString(R.string.profile_image_open_failed))
     boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("The selected profile image is invalid.")
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException(context.getString(R.string.profile_image_invalid))
 
     var sampleSize = 1
     while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > 512) sampleSize *= 2
-    val imageStream = resolver.openInputStream(uri) ?: throw IOException("The selected profile image could not be opened.")
+    val imageStream = resolver.openInputStream(uri) ?: throw IOException(context.getString(R.string.profile_image_open_failed))
     val decoded = imageStream.use {
         BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sampleSize })
-    } ?: throw IOException("The selected profile image could not be decoded.")
+    } ?: throw IOException(context.getString(R.string.profile_image_decode_failed))
     val scale = minOf(1f, 512f / maxOf(decoded.width, decoded.height))
     val bitmap = if (scale < 1f) {
         Bitmap.createScaledBitmap(
@@ -200,7 +204,7 @@ private fun saveProfileAvatar(context: android.content.Context, uri: Uri): Strin
     val output = atomic.startWrite()
     try {
         if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 90, output)) {
-            throw IOException("The selected profile image could not be encoded.")
+            throw IOException(context.getString(R.string.profile_image_encode_failed))
         }
         atomic.finishWrite(output)
     } catch (error: IOException) {
@@ -214,7 +218,7 @@ private fun saveProfileAvatar(context: android.content.Context, uri: Uri): Strin
 
 private data class ReleaseCheckResult(val message: String, val url: String? = null)
 
-private fun requestLatestGithubRelease(): ReleaseCheckResult {
+private fun requestLatestGithubRelease(context: android.content.Context): ReleaseCheckResult {
     val connection = java.net.URL(
         "https://api.github.com/repos/AhmedMohamed144/DAWI-Player/releases/latest",
     ).openConnection() as java.net.HttpURLConnection
@@ -229,7 +233,7 @@ private fun requestLatestGithubRelease(): ReleaseCheckResult {
                 val release = org.json.JSONObject(body)
                 val tag = release.optString("tag_name").trim().take(48)
                 if (tag.isBlank()) {
-                    ReleaseCheckResult("GitHub returned a release without a version tag.")
+                    ReleaseCheckResult(context.getString(R.string.update_no_tag))
                 } else {
                     val url = release.optString("html_url")
                     val parsedUrl = android.net.Uri.parse(url)
@@ -240,17 +244,17 @@ private fun requestLatestGithubRelease(): ReleaseCheckResult {
                     }
                     val comparison = compareReleaseVersions(tag, com.pulseplay.BuildConfig.VERSION_NAME)
                     val message = when {
-                        comparison == null -> "Latest public release: $tag"
-                        comparison > 0 -> "Update available: $tag"
-                        comparison == 0 -> "DAWI is up to date ($tag)."
-                        else -> "Installed version is newer than the latest public release ($tag)."
+                        comparison == null -> context.getString(R.string.update_latest_release, tag)
+                        comparison > 0 -> context.getString(R.string.update_available, tag)
+                        comparison == 0 -> context.getString(R.string.update_up_to_date, tag)
+                        else -> context.getString(R.string.update_newer_installed, tag)
                     }
                     ReleaseCheckResult(message, safeUrl)
                 }
             }
-            403 -> ReleaseCheckResult("GitHub could not provide a public release (HTTP 403).")
-            404 -> ReleaseCheckResult("No public release is available.")
-            else -> ReleaseCheckResult("GitHub could not check releases (HTTP $status).")
+            403 -> ReleaseCheckResult(context.getString(R.string.update_http_403))
+            404 -> ReleaseCheckResult(context.getString(R.string.update_no_release))
+            else -> ReleaseCheckResult(context.getString(R.string.update_http_error, status))
         }
     } finally {
         connection.disconnect()
@@ -273,6 +277,25 @@ private fun compareReleaseVersions(releaseTag: String, installedVersion: String)
     }
     return 0
 }
+
+private fun MediaEntry.toMediaItem(): MediaItem =
+    MediaItem.Builder()
+        .setMediaId(id.toString())
+        .setUri(uri)
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(title)
+                .setArtist(artist)
+                .setAlbumTitle(album)
+                .apply {
+                    val artwork = customCoverPath ?: albumCoverPath
+                    if (artwork != null && java.io.File(artwork).isFile) {
+                        setArtworkUri(Uri.fromFile(java.io.File(artwork)))
+                    }
+                }
+                .build(),
+        )
+        .build()
 
 @Composable
 fun PulsePlayApp(
@@ -347,6 +370,13 @@ fun PulsePlayApp(
     var pendingRingtone by remember { mutableStateOf<Pair<MediaEntry, Int>?>(null) }
     var reminderFrequency by remember { mutableStateOf(preferences.getString("reminder_frequency", "off") ?: "off") }
     var arabicLanguage by remember { mutableStateOf(preferences.getBoolean("arabic", false)) }
+    var localeTag by remember {
+        val appliedLocale = androidx.appcompat.app.AppCompatDelegate
+            .getApplicationLocales()
+            .toLanguageTags()
+            .substringBefore(',')
+        mutableStateOf(appliedLocale.ifBlank { preferences.getString("app_locale", "en") ?: "en" })
+    }
     var chessTestMode by remember { mutableStateOf(preferences.getBoolean("chess_test_mode", false)) }
     val legacyChessRanks = remember { listOf("Pawn", "Knight", "Bishop", "Rook", "Queen", "King") }
     val chessRanks = remember { listOf("Pawn", "Bishop", "Knight", "Rook", "Queen", "King") }
@@ -393,14 +423,16 @@ fun PulsePlayApp(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val backdropSaveFailure = tx("Could not save this backdrop.", arabicLanguage)
-    val backdropAccessFailure = tx("DAWI could not access the selected image.", arabicLanguage)
-    val backdropClearFailure = tx("Could not clear the custom backdrop.", arabicLanguage)
-    val iconChangeFailure = tx("Could not change the app icon. Please try again.", arabicLanguage)
+    val backdropSaveFailure = stringResource(R.string.could_not_save_this_backdrop)
+    val backdropAccessFailure = stringResource(R.string.dawi_could_not_access_the_selected_image)
+    val backdropClearFailure = stringResource(R.string.could_not_clear_the_custom_backdrop)
+    val iconChangeFailure = stringResource(R.string.could_not_change_the_app_icon_please_try_again)
     var addTargetPlaylistId by remember { mutableStateOf<Long?>(null) }
     var pendingPlaylistEntries by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
     var openPlaylistId by remember { mutableStateOf<Long?>(null) }
     var playlistTracks by remember { mutableStateOf<List<PlaylistTrackEntity>>(emptyList()) }
+    var pendingDeleteEntries by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
+    var confirmedDeleteEntries by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
     var isPlaying by remember { mutableStateOf(false) }
     val playbackPosition = remember { PlaybackPositionState() }
     var durationMs by remember { mutableLongStateOf(0L) }
@@ -409,6 +441,8 @@ fun PulsePlayApp(
     var currentEntry by remember { mutableStateOf<MediaEntry?>(null) }
     var currentFavorite by remember { mutableStateOf(false) }
     var activeQueue by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
+    var sessionRestoreComplete by remember { mutableStateOf(false) }
+    var staleMediaIdsFromScan by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var lyrics by remember { mutableStateOf<List<LyricLine>>(emptyList()) }
     var lyricOrigin by remember { mutableStateOf(LyricOrigin.None) }
     var lyricsTree by remember { mutableStateOf(preferences.getString("lyrics_tree", null)) }
@@ -431,6 +465,7 @@ fun PulsePlayApp(
     }
     var scanGeneration by remember { mutableLongStateOf(0L) }
     var libraryError by remember { mutableStateOf<String?>(null) }
+    var audioScanSucceeded by remember { mutableStateOf(false) }
     var controllerError by remember { mutableStateOf<String?>(null) }
     val playlistRepository = remember(context) {
         PlaylistRepository(PulsePlayDatabase.get(context))
@@ -439,13 +474,16 @@ fun PulsePlayApp(
     var allTrackStats by remember { mutableStateOf<List<TrackStatsEntity>>(emptyList()) }
     var currentBookmark by remember { mutableStateOf<TrackBookmarkEntity?>(null) }
     val playlists by playlistRepository.observePlaylists().collectAsState(initial = emptyList())
+    val favoriteStats by playlistRepository.observeFavorites().collectAsState(initial = emptyList())
     var playlistsLoaded by remember { mutableStateOf(false) }
+    var playlistContentsLoaded by remember { mutableStateOf(false) }
     LaunchedEffect(playlistRepository) {
         playlistRepository.observePlaylists().first()
         playlistsLoaded = true
     }
     var playlistPreviews by remember { mutableStateOf<Map<Long, MediaEntry>>(emptyMap()) }
     var playlistTrackPreviews by remember { mutableStateOf<Map<Long, List<String>>>(emptyMap()) }
+    var playlistSearchTrackIds by remember { mutableStateOf<Map<Long, List<Long>>>(emptyMap()) }
     var playlistSummaries by remember { mutableStateOf<Map<Long, PlaylistSummary>>(emptyMap()) }
     var groupedPlaylistMediaIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var trackOverrides by remember { mutableStateOf(emptyList<TrackOverrideEntity>()) }
@@ -460,6 +498,7 @@ fun PulsePlayApp(
     var mediaCategories by remember { mutableStateOf<Map<Long, SmartCategory>>(emptyMap()) }
     var lyricBadges by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
     LaunchedEffect(playlists) {
+        playlistContentsLoaded = false
         val playlistContents = withContext(Dispatchers.IO) {
             playlists.map { playlist ->
                 playlist.id to playlistRepository.observeTracks(playlist.id).first()
@@ -480,10 +519,14 @@ fun PulsePlayApp(
         playlistTrackPreviews = playlistContents.associate { (playlistId, entries) ->
             playlistId to entries.take(2).map(PlaylistTrackEntity::title)
         }
+        playlistSearchTrackIds = playlistContents.associate { (playlistId, entries) ->
+            playlistId to entries.map(PlaylistTrackEntity::mediaId)
+        }
         groupedPlaylistMediaIds = playlistContents.flatMap { (_, entries) -> entries.map(PlaylistTrackEntity::mediaId) }.toSet()
         playlistSummaries = playlistContents.associate { (playlistId, entries) ->
             playlistId to PlaylistSummary(entries.size, entries.sumOf { it.durationMs })
         }
+        playlistContentsLoaded = true
     }
     val audioSessionId by PlaybackAudioSession.sessionId.collectAsState()
     val palette = pulsePalette(theme, coverAccent, isLightMode)
@@ -503,9 +546,9 @@ fun PulsePlayApp(
         themeName = selected.name
         preferences.edit().putString("theme", selected.name).apply()
         if (syncIconWithTheme) {
-            val icon = PulseTheme.selectable.indexOf(selected).takeIf { it >= 0 }?.plus(1)
-                ?: PulseTheme.selectable.indexOf(PulseTheme.DawiMidnight).plus(1)
-            setLauncherIcon(context, icon)
+            val icon = LauncherIconManager.iconIndexForTheme(selected)
+            runCatching { setLauncherIcon(context, icon) }
+                .onFailure { android.util.Log.w("PulsePlayApp", "Launcher icon sync failed.", it) }
             selectedAppIcon = icon
             preferences.edit().putInt("app_icon_index", icon).apply()
         }
@@ -610,9 +653,9 @@ fun PulsePlayApp(
             positionMs = playbackPosition.value,
             durationMs = durationMs,
             favorite = currentFavorite,
-            glassy = theme == PulseTheme.CoverGlow && !isLightMode,
+            glassy = false,
         )
-        while (isActive) {
+        while (isActive && isPlaying) {
             delay(15_000L)
             WidgetStateStore.updatePlayback(
                 context = context,
@@ -699,9 +742,9 @@ fun PulsePlayApp(
                     profileAvatarPath = savedPath
                     preferences.edit().putString("profile_avatar_path", savedPath).apply()
                 } catch (error: IOException) {
-                    android.widget.Toast.makeText(context, tx("Could not save this profile photo.", arabicLanguage), android.widget.Toast.LENGTH_LONG).show()
+                    android.widget.Toast.makeText(context, context.getString(R.string.could_not_save_this_profile_photo), android.widget.Toast.LENGTH_LONG).show()
                 } catch (error: SecurityException) {
-                    android.widget.Toast.makeText(context, tx("DAWI could not access the selected image.", arabicLanguage), android.widget.Toast.LENGTH_LONG).show()
+                    android.widget.Toast.makeText(context, context.getString(R.string.dawi_could_not_access_the_selected_image), android.widget.Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -710,16 +753,17 @@ fun PulsePlayApp(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (!granted) {
-            libraryError = tx("Allow notifications in Android settings to receive inactivity reminders.", arabicLanguage)
+            libraryError = context.getString(R.string.allow_notifications_in_android_settings_to_receive_inactivity_reminders)
         }
     }
     val trashRequestLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult(),
     ) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
-            scanGeneration++
+            confirmedDeleteEntries = pendingDeleteEntries
             libraryError = null
         }
+        pendingDeleteEntries = emptyList()
     }
     val ringtoneSettingsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -731,11 +775,11 @@ fun PulsePlayApp(
                 RingtoneManager.setActualDefaultRingtoneUri(context, pending.second, pending.first.uri)
                 libraryError = null
             } catch (error: SecurityException) {
-                libraryError = tx("DAWI could not set the selected ringtone.", arabicLanguage)
+                libraryError = context.getString(R.string.dawi_could_not_set_the_selected_ringtone)
             } catch (error: IllegalArgumentException) {
-                libraryError = tx("DAWI could not set the selected ringtone.", arabicLanguage)
+                libraryError = context.getString(R.string.dawi_could_not_set_the_selected_ringtone)
             } catch (error: RuntimeException) {
-                libraryError = tx("DAWI could not set the selected ringtone.", arabicLanguage)
+                libraryError = context.getString(R.string.dawi_could_not_set_the_selected_ringtone)
             }
         }
     }
@@ -751,7 +795,7 @@ fun PulsePlayApp(
                     }
                     val parsed = LrcLyrics.parse(source)
                     if (parsed.isEmpty()) {
-                        controllerError = "No timestamped lyrics were found in that .lrc file."
+                        controllerError = context.getString(R.string.no_timestamped_lyrics)
                     } else {
                         currentEntry?.let { entry ->
                             withContext(Dispatchers.IO) {
@@ -778,9 +822,9 @@ fun PulsePlayApp(
                         controllerError = null
                     }
                 } catch (error: IOException) {
-                    controllerError = "Could not read the lyrics file: ${error.message ?: "file unavailable"}"
+                    controllerError = "${context.getString(R.string.lyrics_file_read_failed)}: ${error.message ?: context.getString(R.string.fallback_file_unavailable)}"
                 } catch (error: SecurityException) {
-                    controllerError = "DAWI could not access the selected lyrics file."
+                    controllerError = context.getString(R.string.lyrics_file_access_denied)
                 }
             }
         }
@@ -798,7 +842,7 @@ fun PulsePlayApp(
                 lyricsTree = uri.toString()
                 preferences.edit().putString("lyrics_tree", uri.toString()).apply()
             } catch (error: SecurityException) {
-                controllerError = "DAWI could not keep access to the selected lyrics folder."
+                controllerError = context.getString(R.string.lyrics_folder_access_denied)
             }
         }
     }
@@ -826,6 +870,7 @@ fun PulsePlayApp(
         if (!hasAudioPermission && !hasVideoPermission) return@LaunchedEffect
         libraryScanComplete = false
         libraryError = null
+        audioScanSucceeded = false
         try {
             val repository = LocalMediaRepository(context.contentResolver)
             if (hasAudioPermission) {
@@ -837,10 +882,13 @@ fun PulsePlayApp(
                             excludeTelegram = false,
                             hideWhatsAppVideos = false,
                         ),
-                    )
+                    ).filter(repository::isAccessible)
                 }
                 allSongs = scannedSongs
-                withContext(Dispatchers.IO) {
+                val staleIds = withContext(Dispatchers.IO) {
+                    val removedIds = playlistRepository.pruneOrphanedTracks(
+                        scannedSongs.map { entry -> LivePlaylistTrack(entry.id, entry.uri.toString()) },
+                    )
                     playlistRepository.seedTrackStats(scannedSongs)
                     val dao = PulsePlayDatabase.get(context).playlistDao()
                     allTrackStats = dao.getAllTrackStats()
@@ -867,7 +915,10 @@ fun PulsePlayApp(
                             else -> null
                         }
                     }.toMap()
+                    removedIds
                 }
+                staleMediaIdsFromScan = staleIds
+                audioScanSucceeded = true
             }
             if (hasVideoPermission) {
                 allVideos = withContext(Dispatchers.IO) {
@@ -882,18 +933,18 @@ fun PulsePlayApp(
                 }
             }
         } catch (error: SecurityException) {
-            libraryError = "Media access was denied. Review the permission and try again."
+            libraryError = context.getString(R.string.media_access_denied)
         } catch (error: IllegalArgumentException) {
-            libraryError = "The device media library could not be read: ${error.message ?: "invalid media query"}"
+            libraryError = "${context.getString(R.string.media_library_read_failed)}: ${error.message ?: context.getString(R.string.fallback_invalid_media_query)}"
         } catch (error: IllegalStateException) {
-            libraryError = "The device media library could not be read: ${error.message ?: "media provider unavailable"}"
+            libraryError = "${context.getString(R.string.media_library_read_failed)}: ${error.message ?: context.getString(R.string.fallback_media_provider_unavailable)}"
         } finally {
             libraryScanComplete = true
         }
     }
-    LaunchedEffect(currentEntry?.id) {
-        val entry = currentEntry
-        currentFavorite = if (entry != null) playlistRepository.isFavorite(entry) else false
+    LaunchedEffect(currentEntry?.mediaKey, favoriteStats) {
+        val mediaKey = currentEntry?.mediaKey
+        currentFavorite = mediaKey != null && favoriteStats.any { it.mediaKey == mediaKey }
     }
     LaunchedEffect(currentEntry?.id, lyricsTree) {
         val entry = currentEntry ?: run {
@@ -906,13 +957,13 @@ fun PulsePlayApp(
                 LrcLyrics.discover(context, entry, lyricsTree)
             }.also { lyricsCache[entry.id] = it }
         } catch (error: IOException) {
-            controllerError = "Could not read local lyrics: ${error.message ?: "file unavailable"}"
+            controllerError = "${context.getString(R.string.local_lyrics_read_failed)}: ${error.message ?: context.getString(R.string.fallback_file_unavailable)}"
             ResolvedLyrics(emptyList(), LyricOrigin.None)
         } catch (error: SecurityException) {
-            controllerError = "DAWI could not access local lyrics."
+            controllerError = context.getString(R.string.local_lyrics_access_denied)
             ResolvedLyrics(emptyList(), LyricOrigin.None)
         } catch (error: IllegalArgumentException) {
-            controllerError = "The selected lyrics folder could not be read: ${error.message ?: "invalid folder"}"
+            controllerError = "${context.getString(R.string.lyrics_folder_read_failed)}: ${error.message ?: context.getString(R.string.fallback_invalid_folder)}"
             ResolvedLyrics(emptyList(), LyricOrigin.None)
         }
         lyrics = resolved.lines
@@ -941,7 +992,54 @@ fun PulsePlayApp(
         MediaController.Builder(context, sessionToken).buildAsync()
     }
     var controller by remember { mutableStateOf<MediaController?>(null) }
-    LaunchedEffect(currentEntry?.mediaKey, currentCategory, controller) {
+    LaunchedEffect(controller, audioScanSucceeded, allSongs, scanGeneration) {
+        val player = controller
+        if (player == null || !audioScanSucceeded || sessionRestoreComplete) return@LaunchedEffect
+        if (player.mediaItemCount > 0) {
+            activeQueue = (0 until player.mediaItemCount).mapNotNull { index ->
+                allSongs.firstOrNull { it.id.toString() == player.getMediaItemAt(index).mediaId }
+            }
+            currentEntry = allSongs.firstOrNull { it.id.toString() == player.currentMediaItem?.mediaId }
+            sessionRestoreComplete = true
+            return@LaunchedEffect
+        }
+        val savedSession = PlaybackSessionStore.read(context)
+        val restoredQueue = PlaybackSessionRules.resolveQueue(
+            savedTrackId = savedSession.trackId?.takeIf { id ->
+                allSongs.any { it.id.toString() == id && it.uri.toString() == savedSession.trackUri }
+            },
+            savedQueueIds = savedSession.queueIds,
+            savedIndex = savedSession.index,
+            savedPositionMs = savedSession.positionMs,
+            availableIds = allSongs.mapTo(mutableSetOf()) { it.id.toString() },
+        )
+        val queue = restoredQueue?.mediaIds?.mapNotNull { mediaId ->
+            allSongs.firstOrNull { it.id.toString() == mediaId }
+        } ?: allSongs.firstOrNull()?.let(::listOf).orEmpty()
+        if (queue.isNotEmpty()) {
+            val selectedIndex = restoredQueue?.startIndex ?: 0
+            val positionMs = PlaybackSessionRules.startPositionMs(
+                isColdStartRestore = restoredQueue != null,
+                savedPositionMs = restoredQueue?.startPositionMs ?: 0L,
+            )
+            activeQueue = queue
+            currentEntry = queue.getOrNull(selectedIndex) ?: queue.first()
+            playbackPosition.value = positionMs
+            player.setMediaItems(
+                queue.map(MediaEntry::toMediaItem),
+                selectedIndex.coerceIn(queue.indices),
+                positionMs,
+            )
+            player.repeatMode = savedSession.repeatMode
+            player.shuffleModeEnabled = savedSession.shuffleModeEnabled
+            player.prepare()
+        } else {
+            activeQueue = emptyList()
+            currentEntry = null
+        }
+        sessionRestoreComplete = true
+    }
+    LaunchedEffect(currentEntry?.mediaKey, controller) {
         val entry = currentEntry
         if (entry == null) {
             currentBookmark = null
@@ -951,9 +1049,6 @@ fun PulsePlayApp(
                 PulsePlayDatabase.get(context).playlistDao().getTrackBookmark(entry.mediaKey)
             }
             currentBookmark = bookmark
-            if (currentCategory != SmartCategory.MUSIC && (bookmark?.resumePositionMs ?: 0L) > 0L) {
-                bookmark?.let { controller?.seekTo(it.resumePositionMs) }
-            }
         }
     }
     DisposableEffect(controllerFuture) {
@@ -963,7 +1058,7 @@ fun PulsePlayApp(
                     controller = controllerFuture.get()
                     controllerError = null
                 } catch (error: Exception) {
-                    controllerError = "Playback could not start: ${error.message ?: "Media3 session unavailable"}"
+                    controllerError = "${context.getString(R.string.playback_start_failed)}: ${error.message ?: context.getString(R.string.fallback_media3_unavailable)}"
                 }
             },
             ContextCompat.getMainExecutor(context),
@@ -985,7 +1080,7 @@ fun PulsePlayApp(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                controllerError = "Playback failed: ${error.message ?: "unsupported or unavailable media"}"
+                controllerError = "${context.getString(R.string.playback_failed)}: ${error.message ?: context.getString(R.string.fallback_unsupported_media)}"
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -997,6 +1092,32 @@ fun PulsePlayApp(
         }
         controller?.addListener(playerListener)
         onDispose { controller?.removeListener(playerListener) }
+    }
+
+    LaunchedEffect(controller, staleMediaIdsFromScan, allSongs) {
+        val player = controller ?: return@LaunchedEffect
+        val staleIds = staleMediaIdsFromScan
+        if (staleIds.isEmpty()) return@LaunchedEffect
+        activeQueue = activeQueue.filterNot { it.id in staleIds }
+        val staleIndexes = (0 until player.mediaItemCount)
+            .filter { player.getMediaItemAt(it).mediaId.toLongOrNull() in staleIds }
+            .asReversed()
+        staleIndexes.forEach(player::removeMediaItem)
+        if (player.mediaItemCount == 0) {
+            val fallback = allSongs.firstOrNull()
+            if (fallback == null) {
+                player.stop()
+                player.clearMediaItems()
+                currentEntry = null
+            } else {
+                activeQueue = listOf(fallback)
+                currentEntry = fallback
+                playbackPosition.value = 0L
+                player.setMediaItems(listOf(fallback.toMediaItem()), 0, 0L)
+                player.prepare()
+            }
+        }
+        staleMediaIdsFromScan = emptySet()
     }
 
     LaunchedEffect(controller, currentCategory, currentBookmark?.abLoopStartMs, currentBookmark?.abLoopEndMs) {
@@ -1054,7 +1175,7 @@ fun PulsePlayApp(
         try {
             InactivityReminderScheduler.update(context, reminderFrequency)
         } catch (error: RuntimeException) {
-            libraryError = "${tx("Could not update reminders", arabicLanguage)}: ${error.message ?: "scheduler error"}"
+            libraryError = "${context.getString(R.string.could_not_update_reminders)}: ${error.message ?: context.getString(R.string.fallback_scheduler_error)}"
         }
     }
 
@@ -1067,45 +1188,168 @@ fun PulsePlayApp(
         controller?.setPlaybackParameters(PlaybackParameters(playbackSpeed, playbackPitch))
     }
 
+    fun syncFavoriteWithSession(favorite: Boolean) {
+        val player = controller ?: return
+        val future = player.sendCustomCommand(
+            SessionCommand(PlaybackService.ACTION_SET_FAVORITE, android.os.Bundle.EMPTY),
+            android.os.Bundle().apply { putBoolean(PlaybackService.EXTRA_FAVORITE, favorite) },
+        )
+        future.addListener(
+            {
+                try {
+                    val result = future.get()
+                    if (result.resultCode != androidx.media3.session.SessionResult.RESULT_SUCCESS) {
+                        controllerError = context.getString(R.string.favorite_sync_failed)
+                    }
+                } catch (error: Exception) {
+                    controllerError = "${context.getString(R.string.favorite_sync_failed_detail)}: ${error.message ?: context.getString(R.string.fallback_media_session_unavailable)}"
+                }
+            },
+            ContextCompat.getMainExecutor(context),
+        )
+    }
+
     fun playQueue(entries: List<MediaEntry>, startIndex: Int) {
         val selectedEntry = entries.getOrNull(startIndex) ?: return
         val player = controller
-        if (player?.currentMediaItem?.mediaId == selectedEntry.id.toString()) {
+        if (
+            player != null &&
+            player.currentMediaItem?.mediaId == selectedEntry.id.toString() &&
+            player.currentMediaItemIndex == startIndex &&
+            activeQueue.map(MediaEntry::id) == entries.map(MediaEntry::id)
+        ) {
             currentEntry = selectedEntry
             controllerError = null
+            player.seekTo(PlaybackSessionRules.startPositionMs(isColdStartRestore = false, savedPositionMs = 0L))
             if (!player.isPlaying) player.play()
             return
         }
         activeQueue = entries
         currentEntry = selectedEntry
-        val mediaItems = entries.map { entry ->
-            MediaItem.Builder()
-                .setMediaId(entry.id.toString())
-                .setUri(entry.uri)
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(entry.title)
-                        .setArtist(entry.artist)
-                        .build(),
-                )
-                .build()
-        }
+        val mediaItems = entries.map(MediaEntry::toMediaItem)
 
         player?.apply {
             controllerError = null
-            setMediaItems(mediaItems, startIndex.coerceIn(mediaItems.indices), 0L)
+            setMediaItems(
+                mediaItems,
+                startIndex.coerceIn(mediaItems.indices),
+                PlaybackSessionRules.startPositionMs(isColdStartRestore = false, savedPositionMs = 0L),
+            )
             setPlaybackParameters(PlaybackParameters(playbackSpeed, playbackPitch))
             prepare()
             play()
         } ?: run {
-            controllerError = "The playback service is still connecting. Try again in a moment."
+            controllerError = context.getString(R.string.service_connecting)
+        }
+    }
+
+    fun loadMiniPlayerTarget(startPlayback: Boolean) {
+        val player = controller ?: run {
+            controllerError = context.getString(R.string.playback_connecting)
+            return
+        }
+        if (player.mediaItemCount > 0) {
+            if (startPlayback) player.play()
+            return
+        }
+        val savedSession = PlaybackSessionStore.read(context)
+        val availableIds = allSongs.mapTo(mutableSetOf()) { it.id.toString() }
+        val restored = PlaybackSessionRules.resolveQueue(
+            savedTrackId = savedSession.trackId?.takeIf { id ->
+                allSongs.any { it.id.toString() == id && it.uri.toString() == savedSession.trackUri }
+            },
+            savedQueueIds = savedSession.queueIds,
+            savedIndex = savedSession.index,
+            savedPositionMs = savedSession.positionMs,
+            availableIds = availableIds,
+        )
+        val queue = restored?.mediaIds?.mapNotNull { id -> allSongs.firstOrNull { it.id.toString() == id } }
+            ?: PlaybackSessionRules.targetForMiniPlayer(
+                activeTrackId = currentEntry?.id?.toString(),
+                restoredTrackId = savedSession.trackId?.takeIf(availableIds::contains),
+                libraryTrackIds = allSongs.map { it.id.toString() },
+            )?.let { id -> allSongs.filter { it.id.toString() == id } }
+            .orEmpty()
+        if (queue.isEmpty()) {
+            controllerError = context.getString(R.string.no_local_track)
+            return
+        }
+        val index = restored?.startIndex ?: 0
+        val position = PlaybackSessionRules.startPositionMs(restored != null, restored?.startPositionMs ?: 0L)
+        activeQueue = queue
+        currentEntry = queue.getOrNull(index) ?: queue.first()
+        player.setMediaItems(queue.map(MediaEntry::toMediaItem), index.coerceIn(queue.indices), position)
+        player.repeatMode = savedSession.repeatMode
+        player.shuffleModeEnabled = savedSession.shuffleModeEnabled
+        player.prepare()
+        if (startPlayback) player.play()
+    }
+
+    fun removeDeletedEntries(entries: List<MediaEntry>) {
+        if (entries.isEmpty()) return
+        val deletedIds = entries.mapTo(mutableSetOf(), MediaEntry::id)
+        val deletedKeys = entries.mapTo(mutableSetOf()) { it.mediaKey }
+        allSongs = allSongs.filterNot { it.id in deletedIds }
+        allTrackStats = allTrackStats.filterNot { it.mediaKey in deletedKeys }
+        currentFavorite = if (currentEntry?.id?.let(deletedIds::contains) == true) false else currentFavorite
+        activeQueue = activeQueue.filterNot { it.id in deletedIds }
+        controller?.let { player ->
+            val removeIndexes = (0 until player.mediaItemCount)
+                .filter { player.getMediaItemAt(it).mediaId.toLongOrNull() in deletedIds }
+                .asReversed()
+            removeIndexes.forEach(player::removeMediaItem)
+            if (player.mediaItemCount == 0) {
+                val fallback = allSongs.firstOrNull()
+                if (fallback == null) {
+                    player.stop()
+                    player.clearMediaItems()
+                    currentEntry = null
+                } else {
+                    activeQueue = listOf(fallback)
+                    currentEntry = fallback
+                    player.setMediaItems(listOf(fallback.toMediaItem()), 0, 0L)
+                    player.prepare()
+                }
+                playbackPosition.value = 0L
+                durationMs = 0L
+                isPlaying = false
+            }
+        }
+        if (controller == null && currentEntry?.id?.let(deletedIds::contains) == true) {
+            val fallback = allSongs.firstOrNull()
+            activeQueue = listOfNotNull(fallback)
+            currentEntry = fallback
+            playbackPosition.value = 0L
+            durationMs = fallback?.durationMs ?: 0L
+            isPlaying = false
+        }
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    entries.forEach { entry -> playlistRepository.removeDeletedTrack(entry.id) }
+                }
+                trackOverrides = withContext(Dispatchers.IO) {
+                    PulsePlayDatabase.get(context).playlistDao().getAllTrackOverrides()
+                }
+                scanGeneration++
+                DawiWidgetProvider.refreshAll(context)
+            } catch (error: RuntimeException) {
+                libraryError = "${context.getString(R.string.track_cleanup_failed)}: ${error.message ?: context.getString(R.string.fallback_storage_error)}"
+            }
+        }
+    }
+
+    LaunchedEffect(confirmedDeleteEntries) {
+        if (confirmedDeleteEntries.isNotEmpty()) {
+            removeDeletedEntries(confirmedDeleteEntries)
+            confirmedDeleteEntries = emptyList()
         }
     }
 
     fun queueNext(entry: MediaEntry) {
         val player = controller
         if (player == null) {
-            controllerError = "Playback is still connecting. Try again in a moment."
+            controllerError = context.getString(R.string.playback_connecting)
             return
         }
         if (player.mediaItemCount == 0) {
@@ -1123,9 +1367,12 @@ fun PulsePlayApp(
         controllerError = null
     }
 
-    LaunchedEffect(deepLink, playlists, playlistsLoaded, songs, allSongs, mediaCategories, controller, libraryScanComplete, hasAudioPermission, onboardingComplete) {
+    LaunchedEffect(deepLink, playlists, playlistSearchTrackIds, playlistsLoaded, playlistContentsLoaded, favoriteStats, songs, allSongs, mediaCategories, controller, libraryScanComplete, hasAudioPermission, onboardingComplete) {
         val request = deepLink ?: return@LaunchedEffect
         if (!onboardingComplete) return@LaunchedEffect
+        if (request.target is DeepLinkTarget.NowPlaying &&
+            (controller == null || (hasAudioPermission && (!libraryScanComplete || !sessionRestoreComplete)))
+        ) return@LaunchedEffect
         if (request.target !is DeepLinkTarget.NowPlaying) {
             showSettings = false
             fullPlayer = false
@@ -1133,6 +1380,7 @@ fun PulsePlayApp(
         when (val target = request.target) {
             DeepLinkTarget.NowPlaying -> {
                 showSettings = false
+                loadMiniPlayerTarget(startPlayback = false)
                 fullPlayer = true
                 onDeepLinkConsumed(request)
             }
@@ -1141,12 +1389,66 @@ fun PulsePlayApp(
                 val playlist = playlists.firstOrNull { it.id.toString() == target.value }
                     ?: playlists.firstOrNull { it.name.equals(target.value, ignoreCase = true) }
                 if (playlist == null) {
-                    playlistError = tx("Could not find that playlist.", arabicLanguage)
+                    playlistError = context.getString(R.string.could_not_find_that_playlist)
                     selectedTab = LibraryTab.Playlists
                 } else {
                     selectedTab = LibraryTab.Playlists
                     openPlaylistId = playlist.id
                     showSettings = false
+                }
+                onDeepLinkConsumed(request)
+            }
+            is DeepLinkTarget.Search -> {
+                if (!hasAudioPermission || !libraryScanComplete || !playlistsLoaded || !playlistContentsLoaded ||
+                    mediaCategories.size < allSongs.size || controller == null
+                ) return@LaunchedEffect
+                val player = controller ?: return@LaunchedEffect
+                val searchTracks = songs.map { entry ->
+                    SearchTrack(
+                        id = entry.id,
+                        title = entry.title,
+                        artist = entry.artist,
+                        album = entry.album,
+                        isQuran = mediaCategories[entry.id] == SmartCategory.QURAN,
+                    )
+                }
+                val searchPlaylists = playlists.map { playlist ->
+                    SearchPlaylist(
+                        id = playlist.id,
+                        name = playlist.name,
+                        trackIds = playlistSearchTrackIds[playlist.id].orEmpty().filter { id ->
+                            songs.any { it.id == id }
+                        },
+                    )
+                }
+                when (val result = MediaSearchMatcher.match(
+                    query = target.query,
+                    tracks = searchTracks,
+                    playlists = searchPlaylists,
+                    favoriteIds = favoriteStats.mapNotNull { it.mediaKey.toLongOrNull() },
+                )) {
+                    is MediaSearchResult.Play -> {
+                        val entries = result.trackIds.mapNotNull { id -> songs.firstOrNull { it.id == id } }
+                        if (entries.isEmpty()) {
+                            controllerError = context.getString(R.string.could_not_find_that_track)
+                        } else {
+                            selectedTab = LibraryTab.Songs
+                            openPlaylistId = null
+                            player.shuffleModeEnabled = result.shuffle
+                            playQueue(entries, result.startIndex.coerceIn(entries.indices))
+                        }
+                    }
+                    is MediaSearchResult.OpenPlaylist -> {
+                        selectedTab = LibraryTab.Playlists
+                        openPlaylistId = result.playlistId
+                    }
+                    MediaSearchResult.OpenPlaylistsTab -> {
+                        selectedTab = LibraryTab.Playlists
+                        openPlaylistId = null
+                    }
+                    MediaSearchResult.None -> {
+                        controllerError = context.getString(R.string.could_not_find_that_track)
+                    }
                 }
                 onDeepLinkConsumed(request)
             }
@@ -1169,7 +1471,7 @@ fun PulsePlayApp(
                             (surahLink && it.album.contains(query, ignoreCase = true))
                     }
                 if (match == null) {
-                    controllerError = tx(if (surahLink) "Could not find that Surah." else "Could not find that track.", arabicLanguage)
+                    controllerError = context.getString(if (surahLink) R.string.could_not_find_that_surah else R.string.could_not_find_that_track)
                 } else {
                     selectedTab = LibraryTab.Songs
                     showSettings = false
@@ -1214,12 +1516,12 @@ fun PulsePlayApp(
                 pendingPlaylistEntries = emptyList()
                 groupedPlaylistMediaIds = groupedPlaylistMediaIds + entries.map(MediaEntry::id)
             } catch (error: IllegalArgumentException) {
-                playlistError = error.message ?: "Enter a playlist name."
+                playlistError = error.message ?: context.getString(R.string.enter_playlist_name)
             } catch (error: RuntimeException) {
-                playlistError = "Could not save this playlist: ${error.message ?: "storage error"}"
+                playlistError = "${context.getString(R.string.playlist_save_failed)}: ${error.message ?: context.getString(R.string.fallback_storage_error)}"
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                playlistError = "Could not save this playlist: ${error.message ?: "storage error"}"
+                playlistError = "${context.getString(R.string.playlist_save_failed)}: ${error.message ?: context.getString(R.string.fallback_storage_error)}"
             }
         }
     }
@@ -1233,7 +1535,7 @@ fun PulsePlayApp(
                 pendingPlaylistEntries = emptyList()
                 groupedPlaylistMediaIds = groupedPlaylistMediaIds + entries.map(MediaEntry::id)
             } catch (error: RuntimeException) {
-                playlistError = "Could not add these tracks: ${error.message ?: "storage error"}"
+                playlistError = "${context.getString(R.string.playlist_add_tracks_failed)}: ${error.message ?: context.getString(R.string.fallback_storage_error)}"
             }
         }
     }
@@ -1247,10 +1549,10 @@ fun PulsePlayApp(
                 )
             } catch (error: ActivityNotFoundException) {
                 pendingRingtone = null
-                libraryError = tx("Open system settings to allow DAWI to change audio settings.", arabicLanguage)
+                libraryError = context.getString(R.string.open_system_settings_to_allow_dawi_to_change_audio_settings)
             } catch (error: SecurityException) {
                 pendingRingtone = null
-                libraryError = tx("Open system settings to allow DAWI to change audio settings.", arabicLanguage)
+                libraryError = context.getString(R.string.open_system_settings_to_allow_dawi_to_change_audio_settings)
             }
             return
         }
@@ -1258,11 +1560,11 @@ fun PulsePlayApp(
             RingtoneManager.setActualDefaultRingtoneUri(context, type, entry.uri)
             libraryError = null
         } catch (error: SecurityException) {
-            libraryError = tx("DAWI could not set the selected ringtone.", arabicLanguage)
+            libraryError = context.getString(R.string.dawi_could_not_set_the_selected_ringtone)
         } catch (error: IllegalArgumentException) {
-            libraryError = tx("DAWI could not set the selected ringtone.", arabicLanguage)
+            libraryError = context.getString(R.string.dawi_could_not_set_the_selected_ringtone)
         } catch (error: RuntimeException) {
-            libraryError = tx("DAWI could not set the selected ringtone.", arabicLanguage)
+            libraryError = context.getString(R.string.dawi_could_not_set_the_selected_ringtone)
         }
     }
 
@@ -1304,7 +1606,7 @@ fun PulsePlayApp(
                 libraryError = null
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                libraryError = "${tx("Could not save track tags or cover", arabicLanguage)}: ${error.message ?: "storage error"}"
+                libraryError = "${context.getString(R.string.could_not_save_track_tags_or_cover)}: ${error.message ?: context.getString(R.string.fallback_storage_error)}"
             }
         }
     }
@@ -1341,7 +1643,7 @@ fun PulsePlayApp(
                 albumOverrides = updated.second
                 libraryError = null
             } catch (error: RuntimeException) {
-                libraryError = "${tx("Could not restore the original tags", arabicLanguage)}: ${error.message ?: "storage error"}"
+                libraryError = "${context.getString(R.string.could_not_restore_the_original_tags)}: ${error.message ?: context.getString(R.string.fallback_storage_error)}"
             }
         }
     }
@@ -1358,7 +1660,7 @@ fun PulsePlayApp(
                 }
                 trackOverrides = updated
             } catch (error: RuntimeException) {
-                libraryError = "${tx("Could not reclassify this track", arabicLanguage)}: ${error.message ?: "storage error"}"
+                libraryError = "${context.getString(R.string.could_not_reclassify_this_track)}: ${error.message ?: context.getString(R.string.fallback_storage_error)}"
             }
         }
     }
@@ -1393,7 +1695,7 @@ fun PulsePlayApp(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                controllerError = "Could not fetch missing lyrics: ${error.message ?: "request failed"}"
+                controllerError = "${context.getString(R.string.lyrics_fetch_failed)}: ${error.message ?: context.getString(R.string.fallback_request_failed)}"
             } finally {
                 lyricsFetchProgress = null
                 lyricsFetchJob = null
@@ -1401,13 +1703,14 @@ fun PulsePlayApp(
         }
     }
 
-    val deleteFailureMessage = tx("DAWI could not move the selected files to Recently deleted.", arabicLanguage)
-    val shareFailureMessage = tx("No app can share these audio tracks.", arabicLanguage)
+    val deleteFailureMessage = stringResource(R.string.dawi_could_not_move_the_selected_files_to_recently_deleted)
+    val shareFailureMessage = stringResource(R.string.no_app_can_share_these_audio_tracks)
 
     fun deleteEntries(entries: List<MediaEntry>) {
         if (entries.isEmpty()) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             try {
+                pendingDeleteEntries = entries
                 val request = MediaStore.createTrashRequest(
                     context.contentResolver,
                     entries.map(MediaEntry::uri),
@@ -1415,23 +1718,25 @@ fun PulsePlayApp(
                 )
                 trashRequestLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
             } catch (error: SecurityException) {
+                pendingDeleteEntries = emptyList()
                 libraryError = deleteFailureMessage
             } catch (error: IllegalArgumentException) {
+                pendingDeleteEntries = emptyList()
                 libraryError = deleteFailureMessage
             } catch (error: android.content.IntentSender.SendIntentException) {
+                pendingDeleteEntries = emptyList()
                 libraryError = deleteFailureMessage
             }
         } else {
             scope.launch {
                 try {
-                    val removed = withContext(Dispatchers.IO) {
-                        entries.sumOf { entry ->
-                            context.contentResolver.delete(entry.uri, null, null).toLong()
+                    val removedEntries = withContext(Dispatchers.IO) {
+                        entries.filter { entry ->
+                            context.contentResolver.delete(entry.uri, null, null) > 0
                         }
                     }
-
-                    scanGeneration++
-                    if (removed != entries.size.toLong()) libraryError = deleteFailureMessage
+                    removeDeletedEntries(removedEntries)
+                    if (removedEntries.size != entries.size) libraryError = deleteFailureMessage
                 } catch (error: SecurityException) {
                     libraryError = deleteFailureMessage
                 } catch (error: IllegalArgumentException) {
@@ -1448,7 +1753,7 @@ fun PulsePlayApp(
                 putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(entries.map(MediaEntry::uri)))
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(shareIntent, tx("Share audio", arabicLanguage)))
+            context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.share_audio)))
         } catch (error: ActivityNotFoundException) {
             libraryError = shareFailureMessage
         } catch (error: SecurityException) {
@@ -1473,7 +1778,7 @@ fun PulsePlayApp(
                 trackOverrides = updated
                 libraryError = null
             } catch (error: RuntimeException) {
-                libraryError = "Could not hide selected files: ${error.message ?: "storage error"}"
+                libraryError = "${context.getString(R.string.hide_files_failed)}: ${error.message ?: context.getString(R.string.fallback_storage_error)}"
             }
         }
     }
@@ -1516,10 +1821,21 @@ fun PulsePlayApp(
             surface = palette.surface,
             onSurface = palette.textPrimary,
             onSurfaceVariant = palette.textMuted,
+            surfaceContainerLowest = palette.background,
+            surfaceContainerLow = palette.surface,
+            surfaceContainer = palette.surface,
+            surfaceContainerHigh = palette.elevated,
+            surfaceContainerHighest = palette.elevated,
+            surfaceBright = palette.elevated,
+            surfaceDim = palette.surface,
+            surfaceTint = palette.accent,
+            inverseSurface = palette.textPrimary,
+            inverseOnSurface = palette.background,
+            outline = palette.textMuted,
+            outlineVariant = palette.elevated,
         ),
     ) {
         CompositionLocalProvider(
-            LocalArabic provides arabicLanguage,
             LocalLayoutDirection provides if (arabicLanguage) LayoutDirection.Rtl else LayoutDirection.Ltr,
         ) {
     Box(
@@ -1537,10 +1853,14 @@ fun PulsePlayApp(
         }
         if (!onboardingComplete) {
             OnboardingScreen(
-                state = OnboardingState(firstName, theme),
+                state = OnboardingState(firstName, theme, gender),
                 callbacks = OnboardingCallbacks(
                     onNameChange = { firstName = it },
                     onThemeChange = ::updateTheme,
+                    onGenderChange = { selected ->
+                        gender = selected ?: "Male"
+                        preferences.edit().putString("profile_gender", gender).apply()
+                    },
                     onComplete = { skip ->
                         if (!skip) preferences.edit().putString("first_name", firstName.trim()).apply()
                         else firstName = ""
@@ -1566,8 +1886,8 @@ fun PulsePlayApp(
         } else if (showBedside) {
             BedsideMode(
                 state = BedsideState(
-                    title = currentEntry?.displayTitle(tx("Nothing playing yet")).orEmpty(),
-                    artist = currentEntry?.displayArtist(tx("Unknown artist")).orEmpty(),
+                    title = currentEntry?.displayTitle(stringResource(R.string.nothing_playing_yet)).orEmpty(),
+                    artist = currentEntry?.displayArtist(stringResource(R.string.unknown_artist)).orEmpty(),
                     isPlaying = isPlaying,
                     sleepMinutes = sleepMinutes,
                 ),
@@ -1646,13 +1966,12 @@ fun PulsePlayApp(
                     statsSummary = listeningSummaryLabel(
                         allTrackStats.sumOf { it.totalListenedMs },
                         allTrackStats.sumOf { it.playCount },
-                        arabicLanguage,
                     ),
                     lyricsFolderConfigured = !lyricsTree.isNullOrBlank(),
                     lyricsStatus = when {
-                        currentEntry == null -> "No track is playing"
-                        lyrics.isEmpty() -> "No synced lyrics yet"
-                        else -> lyricOrigin.label
+                        currentEntry == null -> context.getString(R.string.no_track_is_playing)
+                        lyrics.isEmpty() -> context.getString(R.string.no_synced_lyrics_yet)
+                        else -> context.getString(lyricOriginLabelRes(lyricOrigin))
                     },
                     arabicLanguage = arabicLanguage,
                     lyricsConsent = lyricsConsent,
@@ -1672,6 +1991,7 @@ fun PulsePlayApp(
                     backdropDim = backdropDim,
                     hiddenTracks = (allSongs + allVideos).filter { it.mediaKey in hiddenMediaKeys },
                     reminderFrequency = reminderFrequency,
+                    localeTag = localeTag,
                 ),
                 callbacks = SettingsCallbacks(
                     onBack = {
@@ -1706,20 +2026,20 @@ fun PulsePlayApp(
                     },
                     onCheckUpdates = {
                         if (strictOffline) {
-                            updateStatus = "Disabled by Strict Offline Mode."
+                            updateStatus = context.getString(R.string.disabled_strict_offline_period)
                         } else {
                             checkingUpdates = true
                             updateStatus = null
                             latestReleaseUrl = null
                             scope.launch {
                                 try {
-                                    val result = withContext(Dispatchers.IO) { requestLatestGithubRelease() }
+                                    val result = withContext(Dispatchers.IO) { requestLatestGithubRelease(context) }
                                     updateStatus = result.message
                                     latestReleaseUrl = result.url
                                 } catch (error: IOException) {
-                                    updateStatus = "Could not reach GitHub. Check your connection."
+                                    updateStatus = context.getString(R.string.update_network_error)
                                 } catch (error: org.json.JSONException) {
-                                    updateStatus = "GitHub returned invalid release data."
+                                    updateStatus = context.getString(R.string.update_invalid_data)
                                 } finally {
                                     checkingUpdates = false
                                 }
@@ -1752,6 +2072,17 @@ fun PulsePlayApp(
                     onArabicLanguageChange = {
                         arabicLanguage = it
                         preferences.edit().putBoolean("arabic", it).apply()
+                    },
+                    onLocaleChange = { tag ->
+                        localeTag = tag
+                        arabicLanguage = tag == "ar"
+                        preferences.edit()
+                            .putString("app_locale", tag)
+                            .putBoolean("arabic", tag == "ar")
+                            .apply()
+                        androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
+                            androidx.core.os.LocaleListCompat.forLanguageTags(tag),
+                        )
                     },
                     onLyricsConsentChange = { granted ->
                         lyricsConsent = granted
@@ -1802,9 +2133,9 @@ fun PulsePlayApp(
                             )
                             supportRankPending = chessTestMode
                         } catch (error: ActivityNotFoundException) {
-                            android.widget.Toast.makeText(context, tx("No browser is available to open this link.", arabicLanguage), android.widget.Toast.LENGTH_LONG).show()
+                            android.widget.Toast.makeText(context, context.getString(R.string.no_browser_is_available_to_open_this_link), android.widget.Toast.LENGTH_LONG).show()
                         } catch (error: SecurityException) {
-                            android.widget.Toast.makeText(context, tx("No browser is available to open this link.", arabicLanguage), android.widget.Toast.LENGTH_LONG).show()
+                            android.widget.Toast.makeText(context, context.getString(R.string.no_browser_is_available_to_open_this_link), android.widget.Toast.LENGTH_LONG).show()
                         }
                     },
                     onChessTestModeChange = {
@@ -1843,7 +2174,7 @@ fun PulsePlayApp(
                                 }
                                 trackOverrides = updated
                             } catch (error: RuntimeException) {
-                                libraryError = "Could not restore the hidden file: ${error.message ?: "storage error"}"
+                                libraryError = "${context.getString(R.string.hidden_file_restore_failed)}: ${error.message ?: context.getString(R.string.fallback_storage_error)}"
                             }
                         }
                     },
@@ -1945,12 +2276,13 @@ fun PulsePlayApp(
                                     }
                                 }
                                 currentFavorite = favorite
+                                syncFavoriteWithSession(favorite)
                             },
                             onSaveLyrics = { source ->
                                 val entry = currentEntry
                                 val parsed = LrcLyrics.parseManual(source)
                                 if (entry == null || parsed.isEmpty()) {
-                                    controllerError = "There is no valid lyric text to save."
+                                    controllerError = context.getString(R.string.no_valid_lyric_text)
                                 } else {
                                     scope.launch {
                                         try {
@@ -1977,11 +2309,11 @@ fun PulsePlayApp(
                                             lyricOrigin = LyricOrigin.Manual
                                             controllerError = null
                                         } catch (error: IOException) {
-                                            controllerError = "Could not save lyrics: ${error.message ?: "file unavailable"}"
+                                            controllerError = "${context.getString(R.string.lyrics_save_failed)}: ${error.message ?: context.getString(R.string.fallback_file_unavailable)}"
                                         } catch (error: SecurityException) {
-                                            controllerError = "DAWI could not save lyrics for this track."
+                                            controllerError = context.getString(R.string.lyrics_save_denied)
                                         } catch (error: android.database.SQLException) {
-                                            controllerError = "The lyrics could not be saved to the local database."
+                                            controllerError = context.getString(R.string.lyrics_db_save_failed)
                                         }
                                     }
                                 }
@@ -1994,7 +2326,7 @@ fun PulsePlayApp(
                                             withContext(Dispatchers.IO) {
                                                 val localFile = java.io.File(context.filesDir, "lyrics/${entry.id}.lrc")
                                                 if (localFile.exists() && !localFile.delete()) {
-                                                    throw IOException("The manual lyric file could not be removed.")
+                                                    throw IOException(context.getString(R.string.manual_lyric_remove_failed))
                                                 }
                                                 PulsePlayDatabase.get(context).playlistDao().deleteManualLyrics(entry.mediaKey)
                                             }
@@ -2013,11 +2345,11 @@ fun PulsePlayApp(
                                             }
                                             controllerError = null
                                         } catch (error: IOException) {
-                                            controllerError = "Could not reset lyrics: ${error.message ?: "file unavailable"}"
+                                            controllerError = "${context.getString(R.string.lyrics_reset_failed)}: ${error.message ?: context.getString(R.string.fallback_file_unavailable)}"
                                         } catch (error: SecurityException) {
-                                            controllerError = "DAWI could not reset the local lyrics."
+                                            controllerError = context.getString(R.string.lyrics_reset_denied)
                                         } catch (error: android.database.SQLException) {
-                                            controllerError = "The lyrics could not be reset in the local database."
+                                            controllerError = context.getString(R.string.lyrics_db_reset_failed)
                                         }
                                     }
                                 }
@@ -2030,21 +2362,21 @@ fun PulsePlayApp(
                                         quote,
                                         palette.primary,
                                         palette.secondary,
-                                        tx("Share quote", arabicLanguage),
+                                        context.getString(R.string.share_quote),
                                     )
                                     controllerError = null
                                 } catch (error: IOException) {
-                                    controllerError = "Could not create the lyric quote card: ${error.message ?: "storage unavailable"}"
+                                    controllerError = "${context.getString(R.string.quote_card_failed)}: ${error.message ?: context.getString(R.string.fallback_storage_unavailable)}"
                                 } catch (error: SecurityException) {
-                                    controllerError = "DAWI could not share the lyric quote card."
+                                    controllerError = context.getString(R.string.quote_card_share_denied)
                                 } catch (error: ActivityNotFoundException) {
-                                    controllerError = "No app is available to share the lyric quote card."
+                                    controllerError = context.getString(R.string.quote_card_no_app)
                                 }
                             },
                             onSetAbLoop = { startMs, endMs ->
                                 val entry = currentEntry
                                 if (entry != null && startMs != null && endMs != null && endMs <= startMs) {
-                                    controllerError = "The loop end must be after its start."
+                                    controllerError = context.getString(R.string.loop_end_before_start)
                                 } else if (entry != null) {
                                     scope.launch {
                                         try {
@@ -2061,7 +2393,7 @@ fun PulsePlayApp(
                                             currentBookmark = bookmark
                                             controllerError = null
                                         } catch (error: android.database.SQLException) {
-                                            controllerError = "The Quran loop could not be saved."
+                                            controllerError = context.getString(R.string.quran_loop_save_failed)
                                         }
                                     }
                                 }
@@ -2100,7 +2432,6 @@ fun PulsePlayApp(
                                 query = searchQuery,
                                 isPlaying = isPlaying,
                                 firstName = firstName,
-                                arabic = arabicLanguage,
                                 palette = palette,
                             ),
                             callbacks = LibraryHeaderCallbacks(
@@ -2120,20 +2451,20 @@ fun PulsePlayApp(
                             ),
                         )
                         if (!homeBannerDismissed) {
-                            val bannerTitle = if (currentResolvedEntry != null) tx("Pick up where you left off") else tx("Your music, one tap away")
+                            val bannerTitle = if (currentResolvedEntry != null) stringResource(R.string.pick_up_where_you_left_off) else stringResource(R.string.your_music_one_tap_away)
                             val bannerMessage = currentResolvedEntry?.let {
-                                "${it.displayTitle(tx("Untitled media"))} · ${it.displayArtist(tx("Unknown artist"))}"
-                            } ?: tx("DAWI only reads media stored on this device.")
+                                stringResource(R.string.banner_media_format, it.displayTitle(stringResource(R.string.untitled_media)), it.displayArtist(stringResource(R.string.unknown_artist)))
+                            } ?: stringResource(R.string.dawi_only_reads_media_stored_on_this_device)
                             HomeBanner(
                                 state = HomeBannerState(
                                     title = bannerTitle,
                                     message = bannerMessage,
-                                    action = when {
-                                        currentResolvedEntry != null -> "Open player"
-                                        !permissionGranted -> "Allow media access"
-                                        songs.isEmpty() -> "Rescan Library"
-                                        else -> "Play your music"
-                                    },
+                                    action = stringResource(when {
+                                        currentResolvedEntry != null -> R.string.open_player
+                                        !permissionGranted -> R.string.allow_media_access
+                                        songs.isEmpty() -> R.string.rescan_library
+                                        else -> R.string.play_your_music
+                                    }),
                                     palette = palette,
                                 ),
                                 callbacks = HomeBannerCallbacks(
@@ -2186,7 +2517,7 @@ fun PulsePlayApp(
                                                 }
                                                 if (openPlaylistId == playlist.id) openPlaylistId = null
                                             } catch (error: RuntimeException) {
-                                                playlistError = "Could not delete the playlist: ${error.message ?: "storage error"}"
+                                                playlistError = "${context.getString(R.string.playlist_delete_failed)}: ${error.message ?: context.getString(R.string.fallback_storage_error)}"
                                             }
                                         }
                                     },
@@ -2209,7 +2540,7 @@ fun PulsePlayApp(
                                                         )
                                                     }
                                                 } catch (error: RuntimeException) {
-                                                    playlistError = "Could not reorder tracks: ${error.message ?: "storage error"}"
+                                                    playlistError = "${context.getString(R.string.playlist_reorder_failed)}: ${error.message ?: context.getString(R.string.fallback_storage_error)}"
                                                 }
                                             }
                                         }
@@ -2228,7 +2559,7 @@ fun PulsePlayApp(
                                                         playlistRepository.removeTrack(playlistId, track.mediaId)
                                                     }
                                                 } catch (error: RuntimeException) {
-                                                    playlistError = "Could not remove the track: ${error.message ?: "storage error"}"
+                                                    playlistError = "${context.getString(R.string.playlist_remove_track_failed)}: ${error.message ?: context.getString(R.string.fallback_storage_error)}"
                                                 }
                                             }
                                         }
@@ -2317,8 +2648,22 @@ fun PulsePlayApp(
                         MiniPlayer(
                             state = MiniPlayerState(currentResolvedEntry, isPlaying, playbackPosition, durationMs, theme, coverAccent, isLightMode),
                             callbacks = MiniPlayerCallbacks(
-                                onOpen = { fullPlayer = true },
-                                onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
+                                onOpen = {
+                                    loadMiniPlayerTarget(startPlayback = false)
+                                    fullPlayer = true
+                                },
+                                onPlayPause = {
+                                    val player = controller
+                                    if (player == null) {
+                                        controllerError = context.getString(R.string.playback_connecting)
+                                    } else if (player.mediaItemCount == 0) {
+                                        loadMiniPlayerTarget(startPlayback = true)
+                                    } else if (player.isPlaying) {
+                                        player.pause()
+                                    } else {
+                                        player.play()
+                                    }
+                                },
                                 onNext = { controller?.seekToNextMediaItem() },
                                 onSwipeTrack = { forward -> if (forward) controller?.seekToNextMediaItem() else controller?.seekToPreviousMediaItem() },
                             ),
@@ -2348,13 +2693,13 @@ fun PulsePlayApp(
     if (showCreatePlaylist) {
         AlertDialog(
             onDismissRequest = { showCreatePlaylist = false },
-            title = { Text("New playlist") },
+            title = { Text(stringResource(R.string.new_playlist)) },
             text = {
                 Column {
                     OutlinedTextField(
                         value = playlistName,
                         onValueChange = { playlistName = it },
-                        label = { Text("Playlist name") },
+                        label = { Text(stringResource(R.string.playlist_name)) },
                         singleLine = true,
                     )
                     if (playlistError != null) {
@@ -2370,9 +2715,9 @@ fun PulsePlayApp(
                         playlistName = ""
                     },
                     enabled = playlistName.isNotBlank(),
-                ) { Text("Create") }
+                ) { Text(stringResource(R.string.create)) }
             },
-            dismissButton = { TextButton(onClick = { showCreatePlaylist = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { showCreatePlaylist = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
     }
@@ -2444,26 +2789,26 @@ private fun MiniPlayer(
                 Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(Elevated)) {
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(palette.elevated)) {
                     Artwork(entry, Modifier.fillMaxSize())
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(
-                        entry?.displayTitle(tx("Untitled media")) ?: tx("Nothing playing yet"),
-                        color = TextPrimary,
+                        entry?.displayTitle(stringResource(R.string.untitled_media)) ?: stringResource(R.string.nothing_playing_yet),
+                        color = palette.textPrimary,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = TextStyle(textDirection = TextDirection.ContentOrLtr),
                     )
-                    Text(entry?.displayArtist(tx("Unknown artist")) ?: tx("Choose a local track"), color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(textDirection = TextDirection.ContentOrLtr))
+                    Text(entry?.displayArtist(stringResource(R.string.unknown_artist)) ?: stringResource(R.string.choose_a_local_track), color = palette.textMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(textDirection = TextDirection.ContentOrLtr))
                 }
                 IconButton(onClick = onPlayPause) {
                     Icon(if (playing) androidx.compose.material.icons.Icons.Rounded.Pause else androidx.compose.material.icons.Icons.Rounded.PlayArrow,
-                        contentDescription = if (playing) "Pause" else "Play", tint = palette.primary)
+                        contentDescription = stringResource(if (playing) R.string.pause else R.string.play), tint = palette.primary)
                 }
                 IconButton(onClick = onNext) {
-                    Icon(Icons.Rounded.SkipNext, contentDescription = tx("Next track"), tint = TextPrimary)
+                    Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.next_track), tint = palette.textPrimary)
                 }
                 }
             }
@@ -2471,27 +2816,3 @@ private fun MiniPlayer(
     }
 }
 
-@Composable
-private fun SettingsToggleRow(
-    label: String,
-    checked: Boolean,
-    accent: Color,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(label, color = TextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = if ((accent.red * 0.299f + accent.green * 0.587f + accent.blue * 0.114f) > 0.64f) Ink else Color.White,
-                checkedTrackColor = accent,
-            ),
-            modifier = Modifier.graphicsLayer { scaleX = 0.82f; scaleY = 0.82f },
-        )
-    }
-}

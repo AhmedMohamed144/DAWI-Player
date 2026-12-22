@@ -1,5 +1,8 @@
 package com.pulseplay.ui
 
+import androidx.compose.ui.res.stringResource
+import com.pulseplay.R
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -74,8 +77,8 @@ fun StatsScreen(
     val snapshot = remember(period) { repository.snapshot(now) }
     Column(Modifier.fillMaxSize().background(palette.background)) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tx("Back"), tint = palette.textPrimary) }
-            Text(tx("Stats & Memories"), color = palette.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back), tint = palette.textPrimary) }
+            Text(stringResource(R.string.stats_memories), color = palette.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         }
         Row(
             Modifier.fillMaxWidth().background(palette.background)
@@ -84,7 +87,7 @@ fun StatsScreen(
         ) {
             listOf("7d", "30d", "365d", "All").forEach { option ->
                 Text(
-                    option,
+                    stringResource(when (option) { "7d" -> R.string.period_7d; "30d" -> R.string.period_30d; "365d" -> R.string.period_365d; else -> R.string.all }),
                     color = if (period == option) palette.onAccent() else palette.textPrimary,
                     modifier = Modifier.clip(CircleShape).background(if (period == option) palette.accent else palette.elevated)
                         .clickable { period = option }.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -97,8 +100,8 @@ fun StatsScreen(
                     .background(palette.surface).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(tx("Listening memories"), color = palette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text(tx("Open your listening story or preview the cards now."), color = palette.textMuted, fontSize = 13.sp)
+                Text(stringResource(R.string.listening_memories), color = palette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.open_your_listening_story_or_preview_the_cards_now), color = palette.textMuted, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = onMemories,
@@ -110,22 +113,22 @@ fun StatsScreen(
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                         Spacer(Modifier.size(5.dp))
-                        Text(tx("Open Memories"))
+                        Text(stringResource(R.string.open_memories))
                     }
                     OutlinedButton(onClick = onDemoPreview, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = palette.accent)
                         Spacer(Modifier.size(5.dp))
-                        Text(tx("Demo Preview"), color = palette.accent)
+                        Text(stringResource(R.string.demo_preview), color = palette.accent)
                     }
                 }
             }
-            Text("${snapshot.totalListenedMs / 60000} ${tx("minutes")}", color = palette.textPrimary, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+            Text(stringResource(R.string.minutes_count_format, snapshot.totalListenedMs / 60000), color = palette.textPrimary, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
             Text(trackCountLabel(snapshot.countedPlays), color = palette.textMuted)
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(palette.surface).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(tx("Listening heatmap"), color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.listening_heatmap), color = palette.textPrimary, fontWeight = FontWeight.Bold)
                 val hasActivity = snapshot.heatmap.any { it.count > 0 }
                 Canvas(Modifier.fillMaxWidth().height(180.dp)) {
                     val cellW = size.width / 24f
@@ -151,12 +154,12 @@ fun StatsScreen(
                         }
                     }
                 }
-                if (!hasActivity) Text(tx("Keep listening to fill your heatmap."), color = palette.textMuted, fontSize = 12.sp)
+                if (!hasActivity) Text(stringResource(R.string.keep_listening_to_fill_your_heatmap), color = palette.textMuted, fontSize = 12.sp)
             }
-            RowSection(tx("Top Songs"), snapshot.topSongs.map { it.label to it.count }, palette)
-            RowSection(tx("Top Artists"), snapshot.topArtists.map { it.label to it.count }, palette)
-            RowSection(tx("Top Albums"), snapshot.topAlbums.map { it.label to it.count }, palette)
-            RowSection(tx("Most skipped"), snapshot.mostSkipped.map { it.label to it.count }, palette)
+            RowSection(stringResource(R.string.top_songs), snapshot.topSongs.map { it.label to it.count }, palette)
+            RowSection(stringResource(R.string.top_artists), snapshot.topArtists.map { it.label to it.count }, palette)
+            RowSection(stringResource(R.string.top_albums), snapshot.topAlbums.map { it.label to it.count }, palette)
+            RowSection(stringResource(R.string.most_skipped), snapshot.mostSkipped.map { it.label to it.count }, palette)
         }
     }
 }
@@ -169,7 +172,7 @@ private fun RowSection(title: String, rows: List<Pair<String, Int>>, palette: Pu
         Text(title, color = palette.textPrimary, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         if (rows.isEmpty()) {
-            Text(tx("Keep listening to see your listening insights."), color = palette.textMuted, fontSize = 12.sp)
+            Text(stringResource(R.string.keep_listening_to_see_your_listening_insights), color = palette.textMuted, fontSize = 12.sp)
         } else {
             rows.take(10).forEach { (label, count) ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {

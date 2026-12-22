@@ -1,5 +1,7 @@
 package com.pulseplay.ui
 
+import com.pulseplay.R
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -15,11 +17,11 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-enum class VisualizerStyle(val title: String) {
-    GlowRing("Glow ring"),
-    Radial("Radial"),
-    Spectrum("Spectrum"),
-    Wave("Wave"),
+enum class VisualizerStyle(val title: String, val titleRes: Int) {
+    GlowRing("Glow ring", R.string.visualizer_glow_ring),
+    Radial("Radial", R.string.visualizer_radial),
+    Spectrum("Spectrum", R.string.visualizer_spectrum),
+    Wave("Wave", R.string.visualizer_wave),
 }
 
 @Composable

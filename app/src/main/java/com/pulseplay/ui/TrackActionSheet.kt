@@ -2,6 +2,9 @@
 
 package com.pulseplay.ui
 
+import androidx.compose.ui.res.stringResource
+import com.pulseplay.R
+
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -72,9 +75,6 @@ import androidx.compose.ui.unit.sp
 import com.pulseplay.library.MediaEntry
 import com.pulseplay.library.SmartCategory
 import com.pulseplay.ui.theme.PulsePalette
-import com.pulseplay.ui.theme.Surface
-import com.pulseplay.ui.theme.TextMuted
-import com.pulseplay.ui.theme.TextPrimary
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -155,7 +155,7 @@ fun TrackActionSheet(state: TrackActionState, callbacks: TrackActionCallbacks) {
                     if (editing && preview != null) {
                         Image(
                             bitmap = preview.asImageBitmap(),
-                            contentDescription = entry.displayTitle(tx("Untitled media")),
+                            contentDescription = entry.displayTitle(stringResource(R.string.untitled_media)),
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop,
                         )
@@ -164,23 +164,23 @@ fun TrackActionSheet(state: TrackActionState, callbacks: TrackActionCallbacks) {
                     }
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                    Text(entry.displayTitle(tx("Untitled media")), color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2)
-                    Text(entry.displayArtist(tx("Unknown artist")), color = TextMuted, fontSize = 12.sp, maxLines = 1)
-                    Text(entry.displayAlbum(tx("Unknown album")), color = TextMuted, fontSize = 11.sp, maxLines = 1)
+                    Text(entry.displayTitle(stringResource(R.string.untitled_media)), color = palette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                    Text(entry.displayArtist(stringResource(R.string.unknown_artist)), color = palette.textMuted, fontSize = 12.sp, maxLines = 1)
+                    Text(entry.displayAlbum(stringResource(R.string.unknown_album)), color = palette.textMuted, fontSize = 11.sp, maxLines = 1)
                 }
                 IconButton(onClick = { editing = !editing }) {
-                    Icon(Icons.Rounded.Edit, contentDescription = tx("Edit tags & cover"), tint = palette.accent)
+                    Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.edit_tags_cover), tint = palette.accent)
                 }
             }
             if (editing) {
                 Spacer(Modifier.height(2.dp))
-                OutlinedTextField(customTitle, { customTitle = it }, label = { Text(tx("Title")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(customArtist, { customArtist = it }, label = { Text(tx("Artist")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(customAlbum, { customAlbum = it }, label = { Text(tx("Album")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(customTitle, { customTitle = it }, label = { Text(stringResource(R.string.title)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(customArtist, { customArtist = it }, label = { Text(stringResource(R.string.artist)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(customAlbum, { customAlbum = it }, label = { Text(stringResource(R.string.album)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    FilledTonalButton(onClick = { coverPicker.launch("image/*") }) { Text(tx(if (selectedCover == null) "Choose cover" else "Cover selected")) }
+                    FilledTonalButton(onClick = { coverPicker.launch("image/*") }) { Text(stringResource(if (selectedCover == null) R.string.choose_cover else R.string.cover_selected)) }
                     Spacer(Modifier.weight(1f))
-                    Text(tx("Use for album"), color = TextMuted, fontSize = 12.sp)
+                    Text(stringResource(R.string.use_for_album), color = palette.textMuted, fontSize = 12.sp)
                     Switch(checked = useAlbumCover, onCheckedChange = { useAlbumCover = it })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -188,31 +188,31 @@ fun TrackActionSheet(state: TrackActionState, callbacks: TrackActionCallbacks) {
                         selectedCover = null
                         editing = false
                         callbacks.onRestore()
-                    }) { Text(tx("Restore original")) }
+                    }) { Text(stringResource(R.string.restore_original)) }
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick = {
                         selectedCover = null
                         editing = false
-                    }) { Text(tx("Cancel")) }
+                    }) { Text(stringResource(R.string.cancel)) }
                     TextButton(onClick = {
                         callbacks.onSaveTags(customTitle.trim(), customArtist.trim(), customAlbum.trim(), selectedCover, useAlbumCover)
                         selectedCover = null
                         editing = false
-                    }) { Text(tx("Save")) }
+                    }) { Text(stringResource(R.string.save)) }
                 }
             } else {
-                ActionEntry(Icons.Rounded.PlaylistAdd, "Add to playlist", palette.accent, callbacks.onAddToPlaylist)
-                ActionEntry(Icons.Rounded.SkipNext, "Play next", palette.accent, callbacks.onPlayNext)
-                ActionEntry(Icons.Rounded.Share, "Share audio", palette.accent, callbacks.onShare)
-                ActionEntry(Icons.Rounded.Edit, "Edit tags & cover", palette.accent) { editing = true }
-                ActionEntry(Icons.Rounded.Speed, "Speed & Pitch", palette.accent) { showSpeed = true }
-                ActionEntry(Icons.Rounded.RingVolume, "Make as ringtone", palette.accent) { showRingtone = true }
-                ActionEntry(Icons.Rounded.Timer, "Sleep timer", palette.accent) { showTimer = true }
-                ActionEntry(Icons.Rounded.Bedtime, "Power saving mode", palette.accent, callbacks.onBedside)
-                ActionEntry(Icons.Rounded.VisibilityOff, "Hide", palette.accent, callbacks.onHide)
-                ActionEntry(Icons.Rounded.MusicNote, "Go to Artist", palette.accent, callbacks.onArtist)
-                ActionEntry(Icons.Rounded.Album, "Go to Album", palette.accent, callbacks.onAlbum)
-                ActionEntry(Icons.Rounded.Tune, "Reclassify", palette.accent) {
+                ActionEntry(Icons.Rounded.PlaylistAdd, R.string.add_to_playlist, palette.accent, palette, callbacks.onAddToPlaylist)
+                ActionEntry(Icons.Rounded.SkipNext, R.string.play_next, palette.accent, palette, callbacks.onPlayNext)
+                ActionEntry(Icons.Rounded.Share, R.string.share_audio, palette.accent, palette, callbacks.onShare)
+                ActionEntry(Icons.Rounded.Edit, R.string.edit_tags_cover, palette.accent, palette) { editing = true }
+                ActionEntry(Icons.Rounded.Speed, R.string.speed_pitch, palette.accent, palette) { showSpeed = true }
+                ActionEntry(Icons.Rounded.RingVolume, R.string.set_as_ringtone, palette.accent, palette) { showRingtone = true }
+                ActionEntry(Icons.Rounded.Timer, R.string.sleep_timer, palette.accent, palette) { showTimer = true }
+                ActionEntry(Icons.Rounded.Bedtime, R.string.power_saving_mode, palette.accent, palette, callbacks.onBedside)
+                ActionEntry(Icons.Rounded.VisibilityOff, R.string.hide, palette.accent, palette, callbacks.onHide)
+                ActionEntry(Icons.Rounded.MusicNote, R.string.go_to_artist, palette.accent, palette, callbacks.onArtist)
+                ActionEntry(Icons.Rounded.Album, R.string.go_to_album, palette.accent, palette, callbacks.onAlbum)
+                ActionEntry(Icons.Rounded.Tune, R.string.reclassify, palette.accent, palette) {
                     callbacks.onReclassify(
                         when (state.category) {
                             SmartCategory.MUSIC -> SmartCategory.QURAN
@@ -221,7 +221,7 @@ fun TrackActionSheet(state: TrackActionState, callbacks: TrackActionCallbacks) {
                         },
                     )
                 }
-                ActionEntry(Icons.Rounded.Delete, "Delete", Color(0xFFFF8B80)) { confirmDelete = true }
+                ActionEntry(Icons.Rounded.Delete, R.string.delete, Color(0xFFFF8B80), palette) { confirmDelete = true }
             }
             Spacer(Modifier.height(14.dp))
         }
@@ -240,20 +240,20 @@ fun TrackActionSheet(state: TrackActionState, callbacks: TrackActionCallbacks) {
     if (showTimer) {
         AlertDialog(
             onDismissRequest = { showTimer = false },
-            title = { Text(tx("Sleep timer")) },
-            text = { Text(tx("Choose when playback should stop.")) },
+            title = { Text(stringResource(R.string.sleep_timer)) },
+            text = { Text(stringResource(R.string.choose_when_playback_should_stop)) },
             confirmButton = {
                 Row {
                     listOf(15, 30, 45, 60).forEach { minutes ->
                         TextButton(onClick = { callbacks.onSleep(minutes); showTimer = false }) {
-                            Text(ltrIsolate("${minutes}m"))
+                            Text(ltrIsolate(stringResource(R.string.minutes_suffix, minutes)))
                         }
                     }
                 }
             },
             dismissButton = {
                 TextButton(onClick = { callbacks.onSleep(null); showTimer = false }) {
-                    Text(tx(if (state.sleepMinutes == null) "Cancel" else "Turn off"))
+                    Text(stringResource(if (state.sleepMinutes == null) R.string.cancel else R.string.turn_off))
                 }
             },
         )
@@ -261,45 +261,45 @@ fun TrackActionSheet(state: TrackActionState, callbacks: TrackActionCallbacks) {
     if (showRingtone) {
         AlertDialog(
             onDismissRequest = { showRingtone = false },
-            title = { Text(tx("Make as ringtone")) },
-            text = { Text(tx("Choose where Android should use this audio.")) },
+            title = { Text(stringResource(R.string.make_as_ringtone)) },
+            text = { Text(stringResource(R.string.choose_where_android_should_use_this_audio)) },
             confirmButton = {
                 Column {
                     listOf(
-                        android.media.RingtoneManager.TYPE_RINGTONE to "Ringtone",
-                        android.media.RingtoneManager.TYPE_NOTIFICATION to "Notification",
-                        android.media.RingtoneManager.TYPE_ALARM to "Alarm",
-                    ).forEach { (type, label) ->
-                        TextButton(onClick = { callbacks.onRingtone(type); showRingtone = false }) { Text(tx(label)) }
+                        android.media.RingtoneManager.TYPE_RINGTONE to R.string.ringtone,
+                        android.media.RingtoneManager.TYPE_NOTIFICATION to R.string.notification,
+                        android.media.RingtoneManager.TYPE_ALARM to R.string.alarm,
+                    ).forEach { (type, labelRes) ->
+                        TextButton(onClick = { callbacks.onRingtone(type); showRingtone = false }) { Text(stringResource(labelRes)) }
                     }
                 }
             },
-            dismissButton = { TextButton(onClick = { showRingtone = false }) { Text(tx("Cancel")) } },
+            dismissButton = { TextButton(onClick = { showRingtone = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text(tx("Delete selected audio?")) },
-            text = { Text(tx("DAWI will ask Android to move these files to Recently deleted.")) },
+            title = { Text(stringResource(R.string.delete_selected_audio)) },
+            text = { Text(stringResource(R.string.dawi_will_ask_android_to_move_these_files_to_recently_deleted)) },
             confirmButton = {
-                TextButton(onClick = { confirmDelete = false; callbacks.onDelete() }) { Text(tx("Delete"), color = Color(0xFFFF8B80)) }
+                TextButton(onClick = { confirmDelete = false; callbacks.onDelete() }) { Text(stringResource(R.string.delete), color = Color(0xFFFF8B80)) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tx("Cancel")) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
 
 @Composable
-private fun ActionEntry(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, accent: Color, onClick: () -> Unit) {
+private fun ActionEntry(icon: androidx.compose.ui.graphics.vector.ImageVector, labelRes: Int, accent: Color, palette: PulsePalette, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().background(Surface, RoundedCornerShape(15.dp))
+        Modifier.fillMaxWidth().background(palette.surface, RoundedCornerShape(15.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
-        Text(tx(label), color = if (label == "Delete") accent else TextPrimary, modifier = Modifier.weight(1f).padding(start = 13.dp), fontSize = 14.sp)
+        Text(stringResource(labelRes), color = if (labelRes == R.string.delete) accent else palette.textPrimary, modifier = Modifier.weight(1f).padding(start = 13.dp), fontSize = 14.sp)
     }
 }
 
@@ -319,16 +319,16 @@ fun SpeedPitchSheet(
     var pitch by remember(initialPitch) { mutableFloatStateOf(initialPitch.coerceIn(-12f, 12f)) }
     var linked by remember(initialLinked) { mutableStateOf(initialLinked) }
     val roundedPitch = pitch.roundToInt()
-    val pitchText = if (roundedPitch > 0) "+$roundedPitch st" else "$roundedPitch st"
+    val pitchText = stringResource(R.string.pitch_value_format, roundedPitch)
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = palette.background) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(tx("Speed & Pitch"), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text(stringResource(R.string.speed_pitch), color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
             Text(
-                "${tx("Speed")}: ${ltrIsolate(String.format(Locale.US, "%.2fx", speed))}",
-                color = TextPrimary,
+                "${stringResource(R.string.speed)}: ${ltrIsolate(String.format(Locale.US, "%.2fx", speed))}",
+                color = palette.textPrimary,
             )
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Slider(
@@ -340,7 +340,7 @@ fun SpeedPitchSheet(
                     valueRange = 0.25f..3f,
                 )
             }
-            Text("${tx("Pitch")}: ${ltrIsolate(pitchText)}", color = TextPrimary)
+            Text("${stringResource(R.string.pitch)}: ${ltrIsolate(pitchText)}", color = palette.textPrimary)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Slider(
                     value = pitch,
@@ -352,7 +352,7 @@ fun SpeedPitchSheet(
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tx("Link Pitch to Speed"), color = TextPrimary, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.link_pitch_to_speed), color = palette.textPrimary, modifier = Modifier.weight(1f))
                 Switch(
                     checked = linked,
                     onCheckedChange = { enable ->
@@ -394,13 +394,13 @@ fun SpeedPitchSheet(
                     pitch = 0f
                     linked = false
                     onApply(1f, 0f, false)
-                }) { Text(tx("Reset")) }
+                }) { Text(stringResource(R.string.reset)) }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onDismiss) { Text(tx("Cancel")) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
                 TextButton(onClick = {
                     onApply(speed.coerceIn(0.25f, 3f), pitch.coerceIn(-12f, 12f), linked)
                     onDismiss()
-                }) { Text(tx("Apply")) }
+                }) { Text(stringResource(R.string.apply)) }
             }
         }
     }

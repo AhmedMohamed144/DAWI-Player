@@ -2,6 +2,9 @@
 
 package com.pulseplay.ui
 
+import androidx.compose.ui.res.stringResource
+import com.pulseplay.R
+
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -112,13 +115,13 @@ private fun launchGoogleMusicSearch(context: Context): Boolean =
         false
     }
 
-enum class LibraryTab(val label: String) {
-    Songs("Songs"),
-    Albums("Albums"),
-    Artists("Artists"),
-    Folders("Folders"),
-    Playlists("Playlists"),
-    Videos("Videos"),
+enum class LibraryTab(val label: String, val labelRes: Int) {
+    Songs("Songs", R.string.songs),
+    Albums("Albums", R.string.albums),
+    Artists("Artists", R.string.artists),
+    Folders("Folders", R.string.folders),
+    Playlists("Playlists", R.string.playlists),
+    Videos("Videos", R.string.videos),
 }
 
 data class LibraryHeaderState(
@@ -126,7 +129,6 @@ data class LibraryHeaderState(
     val query: String,
     val isPlaying: Boolean,
     val firstName: String,
-    val arabic: Boolean,
     val palette: PulsePalette,
 )
 
@@ -172,12 +174,12 @@ fun HomeBanner(state: HomeBannerState, callbacks: HomeBannerCallbacks) {
                 IconButton(onClick = { expanded = !expanded }) {
                     Icon(
                         if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = tx(if (expanded) "Collapse message" else "Expand message"),
+                        contentDescription = stringResource(if (expanded) R.string.collapse_message else R.string.expand_message),
                         tint = state.palette.accent,
                     )
                 }
                 IconButton(onClick = callbacks.onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = tx("Dismiss message"), tint = state.palette.textMuted)
+                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.dismiss_message), tint = state.palette.textMuted)
                 }
             }
             Text(
@@ -195,7 +197,7 @@ fun HomeBanner(state: HomeBannerState, callbacks: HomeBannerCallbacks) {
                     contentColor = state.palette.onAccent(),
                 ),
             ) {
-                Text(tx(state.action), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(state.action, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -217,11 +219,11 @@ fun LibraryHeader(
     if (showMusicSearchUnsupported) {
         AlertDialog(
             onDismissRequest = { showMusicSearchUnsupported = false },
-            title = { Text(tx("Detect Song unavailable")) },
-            text = { Text(tx("Google music search is not supported on this device.")) },
+            title = { Text(stringResource(R.string.detect_song_unavailable)) },
+            text = { Text(stringResource(R.string.google_music_search_is_not_supported_on_this_device)) },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = { showMusicSearchUnsupported = false }) {
-                    Text(tx("OK"))
+                    Text(stringResource(R.string.ok))
                 }
             },
         )
@@ -240,7 +242,7 @@ fun LibraryHeader(
                 modifier = Modifier.weight(1f),
                 decorationBox = { inner ->
                     Box {
-                        if (query.isEmpty()) Text(tx("Search your library"), color = state.palette.textMuted)
+                        if (query.isEmpty()) Text(stringResource(R.string.search_your_library), color = state.palette.textMuted)
                         inner()
                     }
                 },
@@ -260,7 +262,7 @@ fun LibraryHeader(
                         letterSpacing = (-0.6).sp,
                     )
                     Text(
-                        greetingSubtitle(state.firstName, state.arabic),
+                        greetingSubtitle(context, state.firstName),
                         color = state.palette.textMuted,
                         fontSize = 11.sp,
                         maxLines = 1,
@@ -274,19 +276,19 @@ fun LibraryHeader(
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = callbacks.onSearchToggle) {
-                Icon(Icons.Rounded.Search, contentDescription = tx("Search"), tint = state.palette.textPrimary)
+                Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.search), tint = state.palette.textPrimary)
             }
             if (!searchOpen) {
                 Box {
                     IconButton(onClick = { menuExpanded = true }) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = tx("More"), tint = state.palette.textMuted)
+                        Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more), tint = state.palette.textMuted)
                     }
                     DropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
                     ) {
                         DropdownMenuItem(
-                            text = { Text(tx("Detect Song")) },
+                            text = { Text(stringResource(R.string.detect_song)) },
                             onClick = {
                                 menuExpanded = false
                                 detectSong()
@@ -294,7 +296,7 @@ fun LibraryHeader(
                             leadingIcon = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
                         )
                         DropdownMenuItem(
-                            text = { Text(tx("Stats & Memories")) },
+                            text = { Text(stringResource(R.string.stats_memories)) },
                             onClick = {
                                 menuExpanded = false
                                 callbacks.onStats()
@@ -302,7 +304,7 @@ fun LibraryHeader(
                             leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ShowChart, contentDescription = null) },
                         )
                         DropdownMenuItem(
-                            text = { Text(tx("Settings")) },
+                            text = { Text(stringResource(R.string.settings)) },
                             onClick = {
                                 menuExpanded = false
                                 callbacks.onSettings()
@@ -320,7 +322,7 @@ fun LibraryHeader(
 fun LibraryTabs(
     selected: LibraryTab,
     onSelect: (LibraryTab) -> Unit,
-    palette: PulsePalette = pulsePalette(PulseTheme.CoverGlow),
+    palette: PulsePalette = pulsePalette(PulseTheme.DawiMidnight),
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 10.dp),
@@ -336,7 +338,7 @@ fun LibraryTabs(
                     .padding(horizontal = 17.dp, vertical = 10.dp),
             ) {
                 Text(
-                    tx(tab.label),
+                    stringResource(tab.labelRes),
                     color = if (active) palette.onAccent() else palette.textMuted,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     fontSize = 15.sp,
@@ -533,16 +535,16 @@ fun LibraryScreen(
     confirmDeleteSelection?.let { entries ->
         AlertDialog(
             onDismissRequest = { confirmDeleteSelection = null },
-            title = { Text(tx("Delete selected audio?")) },
-            text = { Text(tx("DAWI will ask Android to move these files to Recently deleted.")) },
+            title = { Text(stringResource(R.string.delete_selected_audio)) },
+            text = { Text(stringResource(R.string.dawi_will_ask_android_to_move_these_files_to_recently_deleted)) },
             confirmButton = {
                 TextButton(onClick = {
                     callbacks.onDeleteSelected(entries)
                     selectedIds = emptySet()
                     confirmDeleteSelection = null
-                }) { Text(tx("Delete"), color = Color(0xFFFF9D8F)) }
+                }) { Text(stringResource(R.string.delete), color = Color(0xFFFF9D8F)) }
             },
-            dismissButton = { TextButton(onClick = { confirmDeleteSelection = null }) { Text(tx("Cancel")) } },
+            dismissButton = { TextButton(onClick = { confirmDeleteSelection = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 
@@ -551,7 +553,7 @@ fun LibraryScreen(
         SelectionActionsSheet(
             state = SelectionSheetState(
                 count = selectedEntries.size,
-                addLabel = if (targetPlaylistId == null) "Add to playlist" else "Add tracks",
+                addLabel = stringResource(if (targetPlaylistId == null) R.string.add_to_playlist else R.string.add_tracks),
                 palette = palette,
             ),
             callbacks = SelectionSheetCallbacks(
@@ -590,27 +592,27 @@ fun LibraryScreen(
     infoEntry?.let { entry ->
         AlertDialog(
             onDismissRequest = { infoEntry = null },
-            title = { Text(entry.displayTitle(tx("Untitled media"))) },
+            title = { Text(entry.displayTitle(stringResource(R.string.untitled_media))) },
             text = {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Text(
-                        "${entry.displayArtist(tx("Unknown artist"))}\n" +
-                            "${entry.displayAlbum(tx("Unknown album"))}\n" +
+                        "${entry.displayArtist(stringResource(R.string.unknown_artist))}\n" +
+                            "${entry.displayAlbum(stringResource(R.string.unknown_album))}\n" +
                             ltrIsolate(entry.durationLabel),
                         style = TextStyle(textDirection = TextDirection.ContentOrLtr),
                     )
                 }
             },
-            confirmButton = { TextButton(onClick = { infoEntry = null }) { Text(tx("Close")) } },
+            confirmButton = { TextButton(onClick = { infoEntry = null }) { Text(stringResource(R.string.close)) } },
         )
     }
 
     when {
         tab == LibraryTab.Playlists -> PlaylistLanding(modifier, palette)
         !hasPermission -> EmptyLibrary(
-            title = tx("Your sound, right here"),
-            message = tx("DAWI only reads media stored on this device."),
-            action = EmptyLibraryAction(tx("Browse local media"), onRequestPermission),
+            title = stringResource(R.string.your_sound_right_here),
+            message = stringResource(R.string.dawi_only_reads_media_stored_on_this_device),
+            action = EmptyLibraryAction(stringResource(R.string.browse_local_media), onRequestPermission),
             errorMessage = errorMessage,
             icon = Icons.Rounded.LibraryMusic,
             modifier = modifier,
@@ -621,11 +623,11 @@ fun LibraryScreen(
                 Column(modifier.fillMaxSize()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         androidx.compose.material3.IconButton(onClick = { selectedCollection = null }) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tx("Back"), tint = palette.textPrimary)
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back), tint = palette.textPrimary)
                         }
                         Text(
-                            if (tab == LibraryTab.Albums) songs.firstOrNull { it.album == selectedCollection }?.displayAlbum(tx("Unknown album")).orEmpty()
-                            else songs.firstOrNull { it.artist == selectedCollection }?.displayArtist(tx("Unknown artist")).orEmpty(),
+                            if (tab == LibraryTab.Albums) songs.firstOrNull { it.album == selectedCollection }?.displayAlbum(stringResource(R.string.unknown_album)).orEmpty()
+                            else songs.firstOrNull { it.artist == selectedCollection }?.displayArtist(stringResource(R.string.unknown_artist)).orEmpty(),
                             color = palette.textMuted,
                             fontSize = 13.sp,
                             maxLines = 1,
@@ -633,8 +635,8 @@ fun LibraryScreen(
                         )
                     }
                     EmptyLibrary(
-                        title = tx("No local matches"),
-                        message = tx("Try another title, artist, or album."),
+                        title = stringResource(R.string.no_local_matches),
+                        message = stringResource(R.string.try_another_title_artist_or_album),
                         action = null,
                         errorMessage = errorMessage,
                         icon = Icons.Rounded.LibraryMusic,
@@ -644,11 +646,11 @@ fun LibraryScreen(
                 }
             } else {
                 EmptyLibrary(
-                    title = if (query.isBlank()) tx("Your library is taking shape") else tx("No local matches"),
+                    title = if (query.isBlank()) stringResource(R.string.your_library_is_taking_shape) else stringResource(R.string.no_local_matches),
                     message = if (query.isBlank()) {
-                        tx("Add audio or video to this device and it will appear here.")
+                        stringResource(R.string.add_audio_or_video_to_this_device_and_it_will_appear_here)
                     } else {
-                        tx("Try another title, artist, or album.")
+                        stringResource(R.string.try_another_title_artist_or_album)
                     },
                     action = null,
                     errorMessage = errorMessage,
@@ -665,11 +667,11 @@ fun LibraryScreen(
             ) {
                 if (selectedCollection != null) {
                     androidx.compose.material3.IconButton(onClick = { selectedCollection = null; selectedIds = emptySet() }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tx("Back"), tint = palette.textPrimary)
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back), tint = palette.textPrimary)
                     }
                     Text(
-                        if (tab == LibraryTab.Albums) songs.firstOrNull { it.album == selectedCollection }?.displayAlbum(tx("Unknown album")).orEmpty()
-                        else songs.firstOrNull { it.artist == selectedCollection }?.displayArtist(tx("Unknown artist")).orEmpty(),
+                        if (tab == LibraryTab.Albums) songs.firstOrNull { it.album == selectedCollection }?.displayAlbum(stringResource(R.string.unknown_album)).orEmpty()
+                        else songs.firstOrNull { it.artist == selectedCollection }?.displayArtist(stringResource(R.string.unknown_artist)).orEmpty(),
                         color = palette.textPrimary,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -679,7 +681,7 @@ fun LibraryScreen(
                     )
                 } else {
                     Text(
-                        if (selection) "${selectedIds.size} ${tx("selected")}" else "${displayedSongs.size} ${tx(tab.label).lowercase()}",
+                        if (selection) stringResource(R.string.selected_count, selectedIds.size) else stringResource(R.string.library_item_count, displayedSongs.size, stringResource(tab.labelRes).lowercase()),
                         color = palette.textMuted,
                         fontSize = 13.sp,
                         modifier = Modifier.weight(1f),
@@ -700,10 +702,10 @@ fun LibraryScreen(
                         ) {
                             Icon(Icons.Rounded.MoreVert, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.size(4.dp))
-                            Text(tx("Actions"), fontSize = 12.sp, maxLines = 1)
+                            Text(stringResource(R.string.actions), fontSize = 12.sp, maxLines = 1)
                         }
                         IconButton(onClick = { selectedIds = emptySet() }) {
-                            Icon(Icons.Rounded.Close, contentDescription = tx("Clear"), tint = palette.textMuted)
+                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.clear), tint = palette.textMuted)
                         }
                     }
                 } else if (tab == LibraryTab.Songs || selectedCollection != null) {
@@ -718,22 +720,22 @@ fun LibraryScreen(
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.size(4.dp))
-                        Text(tx("Play all"), fontSize = 12.sp)
+                        Text(stringResource(R.string.play_all), fontSize = 12.sp)
                     }
                     androidx.compose.material3.IconButton(
                         onClick = { if (displayedSongs.isNotEmpty()) onPlay(displayedSongs.shuffled(), 0) },
                         enabled = displayedSongs.isNotEmpty(),
                     ) {
-                        Icon(Icons.Rounded.Shuffle, contentDescription = tx("Shuffle"), tint = palette.accent)
+                        Icon(Icons.Rounded.Shuffle, contentDescription = stringResource(R.string.shuffle), tint = palette.accent)
                     }
                     Box {
                         androidx.compose.material3.IconButton(onClick = { sortMenuExpanded = true }) {
-                            Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = tx("Sort"), tint = palette.textPrimary)
+                            Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = stringResource(R.string.sort), tint = palette.textPrimary)
                         }
                         DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
-                            listOf("Title", "Artist", "Duration", "Date added").forEach { option ->
+                            listOf("Title" to R.string.title, "Artist" to R.string.artist, "Duration" to R.string.duration, "Date added" to R.string.date_added).forEach { (option, labelRes) ->
                                 DropdownMenuItem(
-                                    text = { Text(tx(option)) },
+                                    text = { Text(stringResource(labelRes)) },
                                     onClick = {
                                         sortBy = option
                                         sortMenuExpanded = false
@@ -750,15 +752,15 @@ fun LibraryScreen(
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     listOf(
-                        null to "All",
-                        SmartCategory.MUSIC to "Music",
-                        SmartCategory.QURAN to "Quran",
-                        SmartCategory.PODCAST to "Podcasts",
-                    ).forEach { (category, label) ->
+                        null to R.string.all,
+                        SmartCategory.MUSIC to R.string.music,
+                        SmartCategory.QURAN to R.string.quran,
+                        SmartCategory.PODCAST to R.string.podcasts,
+                    ).forEach { (category, labelRes) ->
                         FilterChip(
                             selected = categoryFilter == category,
                             onClick = { categoryFilter = category },
-                            label = { Text(tx(label), fontSize = 11.sp) },
+                            label = { Text(stringResource(labelRes), fontSize = 11.sp) },
                         )
                     }
                 }
@@ -778,7 +780,7 @@ fun LibraryScreen(
                             ) {
                                 Artwork(entry, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)), accent = palette.accent, cornerRadius = 0.dp)
                                 Text(
-                                    entry.displayAlbum(tx("Unknown album")),
+                                    entry.displayAlbum(stringResource(R.string.unknown_album)),
                                     color = palette.textPrimary,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -810,7 +812,7 @@ fun LibraryScreen(
                             ) {
                                 Artwork(entry, Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape), accent = palette.accent, cornerRadius = 0.dp)
                                 Text(
-                                    entry.displayArtist(tx("Unknown artist")),
+                                    entry.displayArtist(stringResource(R.string.unknown_artist)),
                                     color = palette.textPrimary,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -857,14 +859,14 @@ fun LibraryScreen(
                             val groupedSubtitle = when (tab) {
                                 LibraryTab.Folders -> songCountLabel(songs.count { it.libraryFolder() == entry.libraryFolder() })
                                 LibraryTab.Videos -> null
-                                else -> entry.displayArtist(tx("Unknown artist"))
+                                else -> entry.displayArtist(stringResource(R.string.unknown_artist))
                             }
                             MediaRow(
                                 state = MediaRowState(
                                     entry = entry,
                                     title = if (tab == LibraryTab.Folders) {
-                                        entry.libraryFolder().let { if (it == "Unknown folder") tx(it) else it }
-                                    } else entry.displayTitle(tx("Untitled media")),
+                                        entry.libraryFolder().let { if (it == "Unknown folder") stringResource(R.string.unknown_folder) else it }
+                                    } else entry.displayTitle(stringResource(R.string.untitled_media)),
                                     subtitle = groupedSubtitle,
                                     inlineDuration = if (tab == LibraryTab.Songs || selectedCollection != null) entry.durationLabel else null,
                                     palette = palette,
@@ -932,18 +934,18 @@ private fun SelectionActionsSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                "${state.count} ${tx("selected")}",
+                "${state.count} ${stringResource(R.string.selected)}",
                 color = palette.textPrimary,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 4.dp),
             )
-            SelectionActionRow(Icons.Rounded.PlaylistAdd, tx(state.addLabel), palette.accent, callbacks.onAddToPlaylist)
-            SelectionActionRow(Icons.Rounded.SkipNext, tx("Play next"), palette.accent, callbacks.onPlayNext)
-            SelectionActionRow(Icons.Rounded.Share, tx("Share audio"), palette.accent, callbacks.onShare)
-            SelectionActionRow(Icons.Rounded.VisibilityOff, tx("Hide"), palette.accent, callbacks.onHide)
-            SelectionActionRow(Icons.Rounded.Delete, tx("Delete"), Color(0xFFFF8B80), callbacks.onDelete)
-            SelectionActionRow(Icons.Rounded.Close, tx("Clear"), palette.textMuted, callbacks.onClear)
+            SelectionActionRow(Icons.Rounded.PlaylistAdd, state.addLabel, palette.accent, callbacks.onAddToPlaylist)
+            SelectionActionRow(Icons.Rounded.SkipNext, stringResource(R.string.play_next), palette.accent, callbacks.onPlayNext)
+            SelectionActionRow(Icons.Rounded.Share, stringResource(R.string.share_audio), palette.accent, callbacks.onShare)
+            SelectionActionRow(Icons.Rounded.VisibilityOff, stringResource(R.string.hide), palette.accent, callbacks.onHide)
+            SelectionActionRow(Icons.Rounded.Delete, stringResource(R.string.delete), Color(0xFFFF8B80), callbacks.onDelete)
+            SelectionActionRow(Icons.Rounded.Close, stringResource(R.string.clear), palette.textMuted, callbacks.onClear)
             Spacer(Modifier.height(14.dp))
         }
     }
@@ -1025,11 +1027,11 @@ private fun PlaylistLanding(modifier: Modifier = Modifier, palette: PulsePalette
         ) {
             Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null, tint = palette.accent)
             Spacer(Modifier.size(10.dp))
-            Text(tx("Create a playlist"), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.create_a_playlist), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
         }
-        Text(tx("YOUR COLLECTION"), color = palette.textMuted, fontSize = 11.sp, letterSpacing = 1.4.sp)
+        Text(stringResource(R.string.your_collection), color = palette.textMuted, fontSize = 11.sp, letterSpacing = 1.4.sp)
         Spacer(Modifier.height(10.dp))
-        Text(tx("Playlists you make stay on this device."), color = palette.textMuted, fontSize = 14.sp)
+        Text(stringResource(R.string.playlists_you_make_stay_on_this_device), color = palette.textMuted, fontSize = 14.sp)
     }
 }
 
@@ -1089,7 +1091,7 @@ private fun MediaRow(
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            subtitle ?: entry.displayArtist(tx("Unknown artist")),
+                            subtitle ?: entry.displayArtist(stringResource(R.string.unknown_artist)),
                             color = palette.textMuted,
                             fontSize = 12.sp,
                             maxLines = 1,
@@ -1099,7 +1101,7 @@ private fun MediaRow(
                         )
                         if (lyricBadge != null) {
                             Text(
-                                tx(lyricBadge),
+                                stringResource(if (lyricBadge == "SYNCED") R.string.badge_synced else R.string.badge_lyrics),
                                 color = palette.primary,
                                 fontSize = 8.sp,
                                 fontWeight = FontWeight.Bold,
@@ -1121,7 +1123,7 @@ private fun MediaRow(
                 }
             } else {
                 Text(
-                    subtitle ?: entry.displayArtist(if (entry.isVideo) tx("On this device") else tx("Unknown artist")),
+                    subtitle ?: entry.displayArtist(if (entry.isVideo) stringResource(R.string.on_this_device) else stringResource(R.string.unknown_artist)),
                     color = palette.textMuted,
                     fontSize = 12.sp,
                     maxLines = 1,
@@ -1142,24 +1144,24 @@ private fun MediaRow(
             }
         }
         if (selected) {
-            Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = palette.accent)
+            Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.selected), tint = palette.accent)
         } else {
             var menuExpanded by remember(entry.id) { mutableStateOf(false) }
             Box {
                 androidx.compose.material3.IconButton(onClick = { menuExpanded = true }) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = tx("More"), tint = palette.textMuted)
+                    Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more), tint = palette.textMuted)
                 }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     DropdownMenuItem(
-                        text = { Text(tx("Play next")) },
+                        text = { Text(stringResource(R.string.play_next)) },
                         onClick = { menuExpanded = false; onPlayNext() },
                     )
                     DropdownMenuItem(
-                        text = { Text(tx("Add to playlist")) },
+                        text = { Text(stringResource(R.string.add_to_playlist)) },
                         onClick = { menuExpanded = false; onAddToPlaylist() },
                     )
                     DropdownMenuItem(
-                        text = { Text(tx("Track info")) },
+                        text = { Text(stringResource(R.string.track_info)) },
                         onClick = { menuExpanded = false; onInfo() },
                     )
                 }

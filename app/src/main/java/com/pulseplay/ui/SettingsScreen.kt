@@ -1,5 +1,7 @@
 package com.pulseplay.ui
 
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,7 +42,6 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
@@ -61,6 +62,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.FilterChip
@@ -108,17 +111,16 @@ import com.pulseplay.library.SmartCategory
 
 private const val SUPPORT_URL = "https://github.com/sponsors/AhmedMohamed144"
 
-enum class SettingsSection(val title: String) {
-    Profile("Profile"),
-    Appearance("Appearance & Themes"),
-    Library("Library & Filters"),
-    Lyrics("Lyrics"),
-    Playback("Playback"),
-    Video("Video"),
-    Stats("Stats & Memories"),
-    Notifications("Notifications"),
-    Backup("Backup & Privacy"),
-    Language("Language & About"),
+enum class SettingsSection(val title: String, val titleRes: Int) {
+    Profile("Profile", R.string.profile),
+    Appearance("Appearance & Themes", R.string.appearance_themes),
+    Library("Library & Filters", R.string.library_filters_2),
+    Lyrics("Lyrics", R.string.lyrics),
+    Playback("Playback", R.string.playback),
+    Stats("Stats & Memories", R.string.stats_memories),
+    Notifications("Notifications", R.string.notifications),
+    Backup("Backup & Privacy", R.string.backup_privacy),
+    Language("Language & About", R.string.language_about),
 }
 
 private data class SettingsSearchEntry(
@@ -132,7 +134,6 @@ private val settingsSearchRegistry = listOf(
     SettingsSearchEntry(SettingsSection.Library, listOf("Library & Filters", "المكتبة والفلاتر", "library", "filters", "folders", "duration", "whatsapp", "telegram", "المكتبة", "الفلاتر", "المجلدات", "المدة", "واتساب")),
     SettingsSearchEntry(SettingsSection.Lyrics, listOf("Lyrics", "الكلمات", "lyrics", "lrc", "folder", "الكلمات", "مجلد")),
     SettingsSearchEntry(SettingsSection.Playback, listOf("Playback", "التشغيل", "playback", "player", "audio", "التشغيل", "المشغل", "الصوت")),
-    SettingsSearchEntry(SettingsSection.Video, listOf("Video", "الفيديو", "video", "pip", "الفيديو")),
     SettingsSearchEntry(SettingsSection.Stats, listOf("Stats & Memories", "الإحصاءات والذكريات", "stats", "memories", "listening", "الإحصاءات", "الذكريات", "الاستماع")),
     SettingsSearchEntry(SettingsSection.Notifications, listOf("Notifications", "الإشعارات", "reminders", "notifications", "تذكيرات", "تنبيهات")),
     SettingsSearchEntry(SettingsSection.Backup, listOf("Backup & Privacy", "النسخ الاحتياطي والخصوصية", "backup", "privacy", "offline", "النسخ الاحتياطي", "الخصوصية", "دون اتصال")),
@@ -179,6 +180,7 @@ data class SettingsState(
     val updateStatus: String? = null,
     val releaseUrl: String? = null,
     val checkingUpdates: Boolean = false,
+    val localeTag: String = "en",
 )
 
 data class SettingsCallbacks(
@@ -200,6 +202,7 @@ data class SettingsCallbacks(
     val onRescan: () -> Unit,
     val onLoadLyrics: () -> Unit,
     val onArabicLanguageChange: (Boolean) -> Unit,
+    val onLocaleChange: (String) -> Unit,
     val onLyricsConsentChange: (Boolean) -> Unit,
     val onStrictOfflineChange: (Boolean) -> Unit,
     val onDemoPreviewChange: (Boolean) -> Unit,
@@ -241,7 +244,6 @@ fun SettingsScreen(
     val visibleTrackCount = state.visibleTrackCount
     val lyricsFolderConfigured = state.lyricsFolderConfigured
     val lyricsStatus = state.lyricsStatus
-    val arabicLanguage = state.arabicLanguage
     val lyricsConsent = state.lyricsConsent
     val strictOffline = state.strictOffline
     val demoPreview = state.demoPreview
@@ -267,29 +269,29 @@ fun SettingsScreen(
     var showOverrideDialog by remember { mutableStateOf(false) }
     var pendingIconSelection by remember { mutableStateOf<Int?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
-    val noBrowserMessage = tx("No browser is available to open this link.")
-    val noMediaBrowserMessage = tx("No media browser is available.")
-    val mediaBrowserFailureMessage = tx("Android could not open the media browser.")
+    val noBrowserMessage = stringResource(R.string.no_browser_is_available_to_open_this_link)
+    val noMediaBrowserMessage = stringResource(R.string.no_media_browser_is_available)
+    val mediaBrowserFailureMessage = stringResource(R.string.android_could_not_open_the_media_browser)
 
     pendingIconSelection?.let { icon ->
         AlertDialog(
             onDismissRequest = { pendingIconSelection = null },
-            title = { Text(tx("Change app icon?")) },
-            text = { Text(tx("The launcher icon may take a few seconds to refresh. Some launchers may briefly close the app.")) },
+            title = { Text(stringResource(R.string.change_app_icon)) },
+            text = { Text(stringResource(R.string.the_launcher_icon_may_take_a_few_seconds_to_refresh_some_launchers_may_briefly_close_the_app)) },
             confirmButton = {
                 TextButton(onClick = {
                     callbacks.onAppIconChange(icon)
                     pendingIconSelection = null
-                }) { Text(tx("Change")) }
+                }) { Text(stringResource(R.string.change)) }
             },
-            dismissButton = { TextButton(onClick = { pendingIconSelection = null }) { Text(tx("Cancel")) } },
+            dismissButton = { TextButton(onClick = { pendingIconSelection = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
     if (showDeletedGuide) {
         AlertDialog(
             onDismissRequest = { showDeletedGuide = false },
-            title = { Text(tx("Recently deleted")) },
-            text = { Text(tx("Deleted audio is managed by Android. Check the Trash or Recently deleted folder in your Files or Gallery app; DAWI does not retain deleted copies.")) },
+            title = { Text(stringResource(R.string.recently_deleted)) },
+            text = { Text(stringResource(R.string.deleted_audio_is_managed_by_android_check_the_trash_or_recently_deleted_folder_in_your_files_or_gallery_app_dawi_does_not_retain_deleted_copies)) },
             confirmButton = {
                 TextButton(onClick = {
                     showDeletedGuide = false
@@ -300,24 +302,24 @@ fun SettingsScreen(
                     } catch (error: SecurityException) {
                         android.widget.Toast.makeText(context, mediaBrowserFailureMessage, android.widget.Toast.LENGTH_LONG).show()
                     }
-                }) { Text(tx("Open media browser")) }
+                }) { Text(stringResource(R.string.open_media_browser)) }
             },
-            dismissButton = { TextButton(onClick = { showDeletedGuide = false }) { Text(tx("Close")) } },
+            dismissButton = { TextButton(onClick = { showDeletedGuide = false }) { Text(stringResource(R.string.close)) } },
         )
     }
 
     showOverrideDialog.takeIf { it }?.let {
         AlertDialog(
             onDismissRequest = { showOverrideDialog = false },
-            title = { Text(tx("WhatsApp filter override")) },
-            text = { Text(tx("This folder is hidden by the global WhatsApp and system-clutter filter.")) },
+            title = { Text(stringResource(R.string.whatsapp_filter_override)) },
+            text = { Text(stringResource(R.string.this_folder_is_hidden_by_the_global_whatsapp_and_system_clutter_filter)) },
             confirmButton = {
                 TextButton(onClick = {
                     onDisableWhatsAppFilter()
                     showOverrideDialog = false
-                }) { Text(tx("Disable global filter")) }
+                }) { Text(stringResource(R.string.disable_global_filter)) }
             },
-            dismissButton = { TextButton(onClick = { showOverrideDialog = false }) { Text(tx("Cancel")) } },
+            dismissButton = { TextButton(onClick = { showOverrideDialog = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 
@@ -327,10 +329,10 @@ fun SettingsScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tx("Back"), tint = palette.textPrimary)
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back), tint = palette.textPrimary)
             }
             Text(
-                tx(section?.title ?: "Settings"),
+                stringResource(section?.titleRes ?: R.string.settings),
                 color = palette.textPrimary,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
@@ -344,7 +346,7 @@ fun SettingsScreen(
                 onValueChange = { search = it },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
                 singleLine = true,
-                placeholder = { Text(tx("Search settings")) },
+                placeholder = { Text(stringResource(R.string.search_settings)) },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
             )
             val matches = remember(search) {
@@ -358,7 +360,7 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(9.dp),
             ) {
                 if (matches.isEmpty()) {
-                    Text(tx("No matching settings"), color = palette.textMuted, modifier = Modifier.padding(12.dp))
+                    Text(stringResource(R.string.no_matching_settings), color = palette.textMuted, modifier = Modifier.padding(12.dp))
                 }
                 matches.forEach { item ->
                     SettingsGroupRow(
@@ -369,7 +371,7 @@ fun SettingsScreen(
                             visibleTrackCount,
                             state.statsSummary,
                             lyricsFolderConfigured,
-                            arabicLanguage,
+                            state.localeTag,
                         ),
                         palette = palette,
                         onClick = { onNavigate(item) },
@@ -394,8 +396,8 @@ fun SettingsScreen(
                             Modifier.fillMaxWidth().padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(tx("Custom Backdrop"), color = palette.textPrimary, fontWeight = FontWeight.Bold)
-                            Text(tx("Use a personal image behind the app"), color = palette.textMuted, fontSize = 12.sp)
+                            Text(stringResource(R.string.custom_backdrop), color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.use_a_personal_image_behind_the_app), color = palette.textMuted, fontSize = 12.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 FilledTonalButton(
                                     onClick = callbacks.onPickBackdrop,
@@ -407,22 +409,22 @@ fun SettingsScreen(
                                 ) {
                                     Icon(Icons.Rounded.Image, contentDescription = null)
                                     Spacer(Modifier.size(7.dp))
-                                    Text(tx(if (state.hasCustomBackdrop) "Change backdrop photo" else "Choose backdrop photo"))
+                                    Text(stringResource(if (state.hasCustomBackdrop) R.string.change_backdrop_photo else R.string.choose_backdrop_photo))
                                 }
                                 OutlinedButton(
                                     onClick = callbacks.onClearBackdrop,
                                     enabled = state.hasCustomBackdrop,
                                 ) {
-                                    Text(tx("Clear"))
+                                    Text(stringResource(R.string.clear))
                                 }
                             }
                             SettingsToggleRow(
-                                label = tx("Blurred artwork backdrop"),
+                                label = stringResource(R.string.blurred_artwork_backdrop),
                                 checked = blurredBackdrop,
                                 accent = palette.accent,
                                 onCheckedChange = onBlurredBackdropChange,
                             )
-                            Text("${tx("Backdrop Blur")}: ${ltrIsolate("${state.backdropBlur}dp")}", color = palette.textMuted, fontSize = 12.sp)
+                            Text("${stringResource(R.string.backdrop_blur)}: ${ltrIsolate("${state.backdropBlur}dp")}", color = palette.textMuted, fontSize = 12.sp)
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 Slider(
                                     value = state.backdropBlur.toFloat(),
@@ -430,7 +432,7 @@ fun SettingsScreen(
                                     valueRange = 0f..25f,
                                     colors = SliderDefaults.colors(thumbColor = palette.accent, activeTrackColor = palette.accent),
                                 )
-                                Text("${tx("Backdrop Dim")}: ${ltrIsolate("${state.backdropDim}%")}", color = palette.textMuted, fontSize = 12.sp)
+                                Text("${stringResource(R.string.backdrop_dim)}: ${ltrIsolate("${state.backdropDim}%")}", color = palette.textMuted, fontSize = 12.sp)
                                 Slider(
                                     value = state.backdropDim.toFloat(),
                                     onValueChange = { callbacks.onBackdropDimChange(it.roundToInt()) },
@@ -440,29 +442,29 @@ fun SettingsScreen(
                             }
                         }
                     }
-                    Text(tx("Theme mode"), color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.theme_mode), color = palette.textPrimary, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         ThemeMode.entries.forEach { mode ->
                             FilterChip(
                                 selected = state.themeMode == mode,
                                 onClick = { callbacks.onThemeModeChange(mode) },
-                                label = { Text(tx(mode.label), maxLines = 1, fontSize = 12.sp) },
+                                label = { Text(stringResource(mode.labelRes), maxLines = 1, fontSize = 12.sp) },
                             )
                         }
                     }
                     Text(
-                        tx("Follow System uses your device's light or dark appearance."),
+                        stringResource(R.string.follow_system_uses_your_device_s_light_or_dark_appearance),
                         color = palette.textMuted,
                         fontSize = 13.sp,
                     )
-                    Text(tx("Themes"), color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.themes), color = palette.textPrimary, fontWeight = FontWeight.Bold)
                     SettingsToggleRow(
-                        label = tx("Cover Glow"),
-                        subtitle = tx("Use artwork colors dynamically"),
-                        checked = theme == PulseTheme.CoverGlow,
+                        label = stringResource(R.string.cover_glow),
+                        subtitle = stringResource(R.string.use_artwork_colors_dynamically),
+                        checked = false,
                         accent = palette.accent,
                         onCheckedChange = { enabled ->
-                            onThemeChange(if (enabled) PulseTheme.CoverGlow else PulseTheme.DawiMidnight)
+                            onThemeChange(PulseTheme.DawiMidnight)
                         },
                     )
                     PulseTheme.selectable.chunked(2).forEach { pair ->
@@ -488,9 +490,9 @@ fun SettingsScreen(
                             Modifier.fillMaxWidth().padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(tx("App Icon"), color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.app_icon), color = palette.textPrimary, fontWeight = FontWeight.Bold)
                             SettingsToggleRow(
-                                label = tx("Sync icon with theme"),
+                                label = stringResource(R.string.sync_icon_with_theme),
                                 checked = state.syncIconWithTheme,
                                 accent = palette.accent,
                                 onCheckedChange = callbacks.onSyncIconWithThemeChange,
@@ -539,12 +541,12 @@ fun SettingsScreen(
                                 if (avatar != null) {
                                     ComposeImage(
                                         bitmap = avatar,
-                                        contentDescription = tx("Profile avatar"),
+                                        contentDescription = stringResource(R.string.profile_avatar),
                                         modifier = Modifier.fillMaxSize(),
                                         contentScale = ContentScale.Crop,
                                     )
                                 } else {
-                                    Icon(Icons.Rounded.Person, contentDescription = tx("Profile avatar"), tint = palette.accent, modifier = Modifier.size(48.dp))
+                                    Icon(Icons.Rounded.Person, contentDescription = stringResource(R.string.profile_avatar), tint = palette.accent, modifier = Modifier.size(48.dp))
                                 }
                             }
                             FilledTonalButton(
@@ -553,16 +555,16 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Rounded.CameraAlt, contentDescription = null)
                                 Spacer(Modifier.size(7.dp))
-                                Text(tx(if (state.profileAvatarPath == null) "Choose avatar" else "Change avatar"))
+                                Text(stringResource(if (state.profileAvatarPath == null) R.string.choose_avatar else R.string.change_avatar))
                             }
                             OutlinedTextField(
                                 value = state.firstName,
                                 onValueChange = callbacks.onFirstNameChange,
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
-                                label = { Text(tx("Display name")) },
+                                label = { Text(stringResource(R.string.display_name)) },
                             )
-                            Text(tx("Gender"), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.gender), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 listOf("Male", "Female").forEach { option ->
                                     Button(
@@ -572,40 +574,50 @@ fun SettingsScreen(
                                             containerColor = if (state.gender == option) palette.accent else palette.elevated,
                                             contentColor = if (state.gender == option) palette.onAccent() else palette.textPrimary,
                                         ),
-                                    ) { Text(tx(option)) }
+                                    ) { Text(stringResource(if (option == "Female") R.string.gender_female else R.string.gender_male)) }
                                 }
+                            }
+                            Text(
+                                stringResource(R.string.chess_rank_status, stringResource(chessRankLabelRes(state.chessRank))),
+                                color = palette.textPrimary,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                listOf("Pawn", "Bishop", "Knight", "Rook", "Queen", "King").forEachIndexed { index, rank ->
+                                    val reached = index <= listOf("Pawn", "Bishop", "Knight", "Rook", "Queen", "King").indexOf(state.chessRank)
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Box(
+                                            Modifier.size(18.dp).clip(CircleShape)
+                                                .background(if (reached) palette.accent else palette.elevated),
+                                        )
+                                        Text(stringResource(chessRankLabelRes(rank)), color = palette.textPrimary, fontSize = 9.sp, maxLines = 1)
+                                    }
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = callbacks.onShowChessRank,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.view_3d_rank))
                             }
                         }
                     }
                 }
                 SettingsSection.Library -> {
-                    Text(tx("Minimum audio duration"), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
-                    Text(tx("Show categories"), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
-                    SmartCategory.entries.forEach { category ->
-                        SettingsToggleRow(
-                            label = tx(category.name.lowercase().replaceFirstChar(Char::uppercase)),
-                            checked = category.name !in state.hiddenCategories,
-                            accent = palette.accent,
-                            onCheckedChange = { callbacks.onCategoryVisibilityChange(category, it) },
-                        )
-                    }
-                    ActionRow(
-                        title = tx("Recently deleted"),
-                        subtitle = tx("Open Android's media trash and restore guidance."),
-                        icon = Icons.Rounded.Delete,
-                        palette = palette,
-                        onClick = { showDeletedGuide = true },
-                    )
+                    Text(stringResource(R.string.minimum_audio_duration), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Text(
-                            if (minAudioSeconds == 0) tx("Off") else ltrIsolate("${minAudioSeconds}s"),
+                            if (minAudioSeconds == 0) stringResource(R.string.off) else ltrIsolate("${minAudioSeconds}s"),
                             color = palette.textMuted,
                             fontSize = 13.sp,
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(0, 15, 30, 60, 90, 120).forEach { seconds ->
-                            val label = if (seconds == 0) tx("Off") else ltrIsolate("${seconds}s")
+                            val label = if (seconds == 0) stringResource(R.string.off) else ltrIsolate("${seconds}s")
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 Text(
                                     label,
@@ -622,29 +634,45 @@ fun SettingsScreen(
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         DurationCanvasSlider(minAudioSeconds, onMinAudioSecondsChange, palette.accent)
                     }
+                    Text(stringResource(R.string.show_categories), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
+                    SmartCategory.entries.forEach { category ->
+                        SettingsToggleRow(
+                            label = stringResource(when (category) { SmartCategory.MUSIC -> R.string.music; SmartCategory.QURAN -> R.string.quran; SmartCategory.PODCAST -> R.string.podcasts }),
+                            checked = category.name !in state.hiddenCategories,
+                            accent = palette.accent,
+                            onCheckedChange = { callbacks.onCategoryVisibilityChange(category, it) },
+                        )
+                    }
+                    ActionRow(
+                        title = stringResource(R.string.recently_deleted),
+                        subtitle = stringResource(R.string.open_android_s_media_trash_and_restore_guidance),
+                        icon = Icons.Rounded.Delete,
+                        palette = palette,
+                        onClick = { showDeletedGuide = true },
+                    )
                     SettingsToggleRow(
-                        label = tx("Exclude WhatsApp & system clutter"),
-                        subtitle = tx("Hide voice notes, ringtones, alarms, and notification sounds."),
+                        label = stringResource(R.string.exclude_whatsapp_system_clutter),
+                        subtitle = stringResource(R.string.hide_voice_notes_ringtones_alarms_and_notification_sounds),
                         checked = excludeWhatsApp,
                         accent = palette.accent,
                         onCheckedChange = onExcludeWhatsAppChange,
                     )
                     SettingsToggleRow(
-                        label = tx("Exclude Telegram audio"),
-                        subtitle = tx("Hide Telegram voice messages and audio files."),
+                        label = stringResource(R.string.exclude_telegram_audio),
+                        subtitle = stringResource(R.string.hide_telegram_voice_messages_and_audio_files),
                         checked = excludeTelegram,
                         accent = palette.accent,
                         onCheckedChange = onExcludeTelegramChange,
                     )
                     SettingsToggleRow(
-                        label = tx("Hide WhatsApp Videos"),
+                        label = stringResource(R.string.hide_whatsapp_videos),
                         checked = hideWhatsAppVideos,
                         accent = palette.accent,
                         onCheckedChange = onHideWhatsAppVideosChange,
                     )
-                    Text(tx("Hidden files"), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.hidden_files), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
                     if (state.hiddenTracks.isEmpty()) {
-                        Text(tx("No hidden files."), color = palette.textMuted, fontSize = 12.sp)
+                        Text(stringResource(R.string.no_hidden_files), color = palette.textMuted, fontSize = 12.sp)
                     } else {
                         state.hiddenTracks.forEach { entry ->
                             Row(
@@ -653,16 +681,16 @@ fun SettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                                    Text(entry.displayTitle(tx("Untitled media")), color = palette.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(entry.displayArtist(tx("Unknown artist")), color = palette.textMuted, fontSize = 11.sp, maxLines = 1)
+                                    Text(entry.displayTitle(stringResource(R.string.untitled_media)), color = palette.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(entry.displayArtist(stringResource(R.string.unknown_artist)), color = palette.textMuted, fontSize = 11.sp, maxLines = 1)
                                 }
-                                TextButton(onClick = { callbacks.onRestoreHiddenTrack(entry) }) { Text(tx("Restore")) }
+                                TextButton(onClick = { callbacks.onRestoreHiddenTrack(entry) }) { Text(stringResource(R.string.restore)) }
                             }
                         }
                     }
-                    Text(tx("Folder manager"), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.folder_manager), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
                     folderCounts.forEach { (folder, count) ->
-                        val display = if (folder == "Unknown folder") tx(folder) else folder
+                        val display = if (folder == "Unknown folder") stringResource(R.string.unknown_folder) else folder
                         val overridden = folder in overriddenFolders
                         if (overridden) {
                             Row(
@@ -681,7 +709,7 @@ fun SettingsScreen(
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         Icon(Icons.Rounded.Lock, contentDescription = null, tint = palette.textMuted, modifier = Modifier.size(13.dp))
-                                        Text(tx("Overridden by WhatsApp filter"), color = palette.textMuted, fontSize = 10.sp)
+                                        Text(stringResource(R.string.overridden_by_whatsapp_filter), color = palette.textMuted, fontSize = 10.sp)
                                     }
                                 }
                                 Switch(
@@ -706,29 +734,29 @@ fun SettingsScreen(
                     OutlinedButton(onClick = onRescan, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.Refresh, contentDescription = null)
                         Spacer(Modifier.size(8.dp))
-                        Text(tx("Rescan Library"))
+                        Text(stringResource(R.string.rescan_library))
                     }
                 }
                 SettingsSection.Lyrics -> {
                     SettingsToggleRow(
-                        label = tx("Auto-fetch synced lyrics"),
-                        subtitle = tx(if (strictOffline) "Disabled by Strict Offline Mode" else "Sends title, artist, album and duration to LRCLIB only with consent."),
+                        label = stringResource(R.string.auto_fetch_synced_lyrics),
+                        subtitle = stringResource(if (strictOffline) R.string.disabled_by_strict_offline_mode else R.string.sends_title_artist_album_and_duration_to_lrclib_only_with_consent),
                         checked = lyricsConsent && !strictOffline,
                         accent = palette.accent,
                         enabled = !strictOffline,
                         onCheckedChange = onLyricsConsentChange,
                     )
                     SettingsToggleRow(
-                        label = tx("Strict Offline Mode"),
-                        subtitle = tx("Guarantees zero network requests."),
+                        label = stringResource(R.string.strict_offline_mode),
+                        subtitle = stringResource(R.string.guarantees_zero_network_requests),
                         checked = strictOffline,
                         accent = palette.accent,
                         onCheckedChange = callbacks.onStrictOfflineChange,
                     )
                     if (state.lyricsFetchProgress != null) {
                         ActionRow(
-                            title = tx("Fetching missing lyrics"),
-                            subtitle = "${(state.lyricsFetchProgress * 100).toInt()}% · ${tx("Tap to cancel")}",
+                            title = stringResource(R.string.fetching_missing_lyrics),
+                            subtitle = "${(state.lyricsFetchProgress * 100).toInt()}% · ${stringResource(R.string.tap_to_cancel)}",
                             icon = Icons.Rounded.Sync,
                             palette = palette,
                             onClick = callbacks.onCancelLyricsFetch,
@@ -741,12 +769,12 @@ fun SettingsScreen(
                         )
                     } else {
                         ActionRow(
-                            title = tx("Fetch missing lyrics for library"),
-                            subtitle = tx(
+                            title = stringResource(R.string.fetch_missing_lyrics_for_library),
+                            subtitle = stringResource(
                                 when {
-                                    strictOffline -> "Disabled by Strict Offline Mode"
-                                    !lyricsConsent -> "Enable Auto-fetch synced lyrics to continue."
-                                    else -> "Fetch missing synced lyrics one track at a time."
+                                    strictOffline -> R.string.disabled_by_strict_offline_mode
+                                    !lyricsConsent -> R.string.enable_auto_fetch_synced_lyrics_to_continue
+                                    else -> R.string.fetch_missing_synced_lyrics_one_track_at_a_time
                                 },
                             ),
                             icon = Icons.Rounded.CloudDownload,
@@ -756,7 +784,7 @@ fun SettingsScreen(
                         )
                     }
                     ActionRow(
-                        title = tx("Lyrics via LRCLIB (community database)"),
+                        title = stringResource(R.string.lyrics_via_lrclib_community_database),
                         subtitle = "lrclib.net",
                         icon = Icons.Rounded.Language,
                         palette = palette,
@@ -765,23 +793,23 @@ fun SettingsScreen(
                         },
                     )
                     ActionRow(
-                        title = tx(if (lyricsFolderConfigured) "Lyrics folder ready" else "Set Lyrics Folder"),
-                        subtitle = if (lyricsFolderConfigured) tx("Folder selected") else tx("Choose a folder for local lyrics files."),
+                        title = stringResource(if (lyricsFolderConfigured) R.string.lyrics_folder_ready else R.string.set_lyrics_folder),
+                        subtitle = if (lyricsFolderConfigured) stringResource(R.string.folder_selected) else stringResource(R.string.choose_a_folder_for_local_lyrics_files),
                         icon = Icons.Rounded.FolderOpen,
                         palette = palette,
                         onClick = onSetLyricsFolder,
                     )
-                    Text(tx("Lyrics folder status") + ": ${tx(lyricsStatus)}", color = palette.textMuted, fontSize = 12.sp)
+                    Text(stringResource(R.string.lyrics_folder_status_format, lyricsStatus), color = palette.textMuted, fontSize = 12.sp)
                     ActionRow(
-                        title = tx("Load LRC for current track"),
-                        subtitle = tx(lyricsStatus),
+                        title = stringResource(R.string.load_lrc_for_current_track),
+                        subtitle = lyricsStatus,
                         icon = Icons.Rounded.Description,
                         palette = palette,
                         onClick = onLoadLyrics,
                     )
                 }
                 SettingsSection.Playback -> {
-                    Text(tx("Visualizer"), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.visualizer), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
                     VisualizerStyle.entries.forEach { style ->
                         val selected = state.visualizerStyle == style
                         Card(
@@ -799,7 +827,7 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 Text(
-                                    tx(style.title),
+                                    stringResource(style.titleRes),
                                     color = palette.textPrimary,
                                     modifier = Modifier.weight(1f),
                                     maxLines = 1,
@@ -817,41 +845,54 @@ fun SettingsScreen(
                         }
                     }
                 }
-                SettingsSection.Video -> PlaceholderPanel("Video settings are ready for a future update.", Icons.Rounded.Movie, palette)
                 SettingsSection.Notifications -> {
-                    Text(tx("Gentle inactivity reminders"), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.gentle_inactivity_reminders), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
                     Text(
-                        tx("A quiet reminder to return to your music, addressed by your saved name."),
+                        stringResource(R.string.a_quiet_reminder_to_return_to_your_music_addressed_by_your_saved_name),
                         color = palette.textMuted,
                         fontSize = 12.sp,
                     )
                     listOf("off", "3days", "weekly").forEach { frequency ->
-                        ActionRow(
-                            title = tx(
-                                when (frequency) {
-                                    "3days" -> "Every 3 days"
-                                    "weekly" -> "Weekly"
-                                    else -> "Off"
-                                },
-                            ),
-                            subtitle = if (state.reminderFrequency == frequency) tx("Selected") else tx("Tap to set"),
-                            icon = Icons.Rounded.Notifications,
-                            palette = palette,
-                            onClick = { callbacks.onReminderFrequencyChange(frequency) },
-                        )
+                        val selected = state.reminderFrequency == frequency
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { callbacks.onReminderFrequencyChange(frequency) }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = selected,
+                                onClick = { callbacks.onReminderFrequencyChange(frequency) },
+                                colors = RadioButtonDefaults.colors(
+                                    selectedColor = palette.accent,
+                                    unselectedColor = palette.textMuted,
+                                ),
+                            )
+                            Text(
+                                stringResource(
+                                    when (frequency) {
+                                        "3days" -> R.string.every_3_days
+                                        "weekly" -> R.string.weekly
+                                        else -> R.string.off
+                                    },
+                                ),
+                                color = if (selected) palette.textPrimary else palette.textMuted,
+                            )
+                        }
                     }
                 }
                 SettingsSection.Stats -> {
                     ActionRow(
-                        title = tx("Stats & Memories"),
-                        subtitle = tx("Open listening dashboard and story recap."),
+                        title = stringResource(R.string.stats_memories),
+                        subtitle = stringResource(R.string.open_listening_dashboard_and_story_recap),
                         icon = Icons.AutoMirrored.Rounded.ShowChart,
                         palette = palette,
                         onClick = { /* Navigate through parent */ },
                     )
                     SettingsToggleRow(
-                        label = tx("Demo Preview"),
-                        subtitle = tx("Uses deterministic in-memory demo data."),
+                        label = stringResource(R.string.demo_preview),
+                        subtitle = stringResource(R.string.demo_data_note),
                         checked = demoPreview,
                         accent = palette.accent,
                         onCheckedChange = onDemoPreviewChange,
@@ -862,14 +903,14 @@ fun SettingsScreen(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(palette.surface).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(9.dp),
                     ) {
-                        Text(tx("Privacy at a glance"), color = palette.textPrimary, fontWeight = FontWeight.Bold)
-                        Text(tx("DAWI uses no accounts, ads, analytics, or third-party tracking."), color = palette.textMuted, fontSize = 13.sp)
-                        Text(tx("Your library, playback history, and custom backdrop stay on this device."), color = palette.textMuted, fontSize = 13.sp)
-                        Text(tx("Lyrics lookup is optional and sends track metadata only after consent."), color = palette.textMuted, fontSize = 13.sp)
-                        Text(tx("Strict Offline Mode disables network requests."), color = palette.textMuted, fontSize = 13.sp)
+                        Text(stringResource(R.string.privacy_at_a_glance), color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.dawi_uses_no_accounts_ads_analytics_or_third_party_tracking), color = palette.textMuted, fontSize = 13.sp)
+                        Text(stringResource(R.string.your_library_playback_history_and_custom_backdrop_stay_on_this_device), color = palette.textMuted, fontSize = 13.sp)
+                        Text(stringResource(R.string.lyrics_lookup_is_optional_and_sends_track_metadata_only_after_consent), color = palette.textMuted, fontSize = 13.sp)
+                        Text(stringResource(R.string.strict_offline_mode_disables_network_requests), color = palette.textMuted, fontSize = 13.sp)
                     }
                     ActionRow(
-                        title = tx("Lyrics via LRCLIB (community database)"),
+                        title = stringResource(R.string.lyrics_via_lrclib_community_database),
                         subtitle = "lrclib.net",
                         icon = Icons.Rounded.PrivacyTip,
                         palette = palette,
@@ -889,12 +930,12 @@ fun SettingsScreen(
                         ) {
                             ComposeImage(
                                 painter = painterResource(R.drawable.ic_dawi_mark),
-                                contentDescription = tx("DAWI"),
+                                contentDescription = stringResource(R.string.app_name),
                                 modifier = Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)),
                             )
                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text("DAWI", color = palette.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                                Text(tx("Language & About"), color = palette.textMuted, fontSize = 13.sp)
+                                Text(stringResource(R.string.language_about), color = palette.textMuted, fontSize = 13.sp)
                             }
                         }
                     }
@@ -907,20 +948,27 @@ fun SettingsScreen(
                             Modifier.fillMaxWidth().padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Text(tx("Language"), color = palette.textPrimary, fontWeight = FontWeight.Bold)
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                listOf(false to "English", true to "العربية").forEach { (arabic, label) ->
-                                    val active = arabic == arabicLanguage
-                                    Button(
-                                        onClick = { onArabicLanguageChange(arabic) },
-                                        modifier = Modifier.weight(1f),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = if (active) palette.accent else palette.elevated,
-                                            contentColor = if (active) palette.onAccent() else palette.textPrimary,
-                                        ),
-                                    ) {
-                                        Text(tx(label))
+                            Text(stringResource(R.string.language), color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                            val locales = listOf(
+                                "en" to "English", "ar" to "العربية", "es" to "Español",
+                                "fr" to "Français", "de" to "Deutsch", "pt-BR" to "Português",
+                                "tr" to "Türkçe", "ru" to "Русский", "zh-CN" to "中文",
+                                "ja" to "日本語", "ko" to "한국어", "hi" to "हिन्दी",
+                            )
+                            locales.chunked(2).forEach { pair ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    pair.forEach { (tag, label) ->
+                                        val active = tag == state.localeTag
+                                        Button(
+                                            onClick = { callbacks.onLocaleChange(tag) },
+                                            modifier = Modifier.weight(1f),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = if (active) palette.accent else palette.elevated,
+                                                contentColor = if (active) palette.onAccent() else palette.textPrimary,
+                                            ),
+                                        ) { Text(label, maxLines = 1) }
                                     }
+                                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
@@ -935,8 +983,8 @@ fun SettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Text("Ahmed Mohamed", color = palette.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                            Text(tx("Engineering Student · Python Developer | AI & Intelligent Systems"), color = palette.accent, fontSize = 13.sp)
-                            Text(tx("Built for privacy, Arabic RTL parity, and zero ads."), color = palette.textMuted, fontSize = 12.sp)
+                            Text(stringResource(R.string.engineering_student_python_developer_ai_intelligent_systems), color = palette.accent, fontSize = 13.sp)
+                            Text(stringResource(R.string.built_for_privacy_arabic_rtl_parity_and_zero_ads), color = palette.textMuted, fontSize = 12.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Button(
                                     onClick = { openAboutLink(context, "https://github.com/AhmedMohamed144", noBrowserMessage) },
@@ -949,17 +997,14 @@ fun SettingsScreen(
                                     colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent()),
                                 ) { Text("Instagram") }
                             }
-                            Text("${tx("Version")} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = palette.textMuted, fontSize = 12.sp)
-                            Text(tx("DAWI · local playback, themes, and listening memories."), color = palette.textMuted, fontSize = 12.sp)
+                            Text("${stringResource(R.string.version)} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = palette.textMuted, fontSize = 12.sp)
+                            Text(stringResource(R.string.dawi_local_playback_themes_and_listening_memories), color = palette.textMuted, fontSize = 12.sp)
                         }
                     }
                     ActionRow(
-                        title = tx(if (state.checkingUpdates) "Checking for updates" else "Check for updates"),
-                        subtitle = tx(
-                            state.updateStatus
-                                ?: if (strictOffline) "Disabled by Strict Offline Mode"
-                                else "Checks public GitHub releases when you ask.",
-                        ),
+                        title = stringResource(if (state.checkingUpdates) R.string.checking_for_updates else R.string.check_for_updates),
+                        subtitle = state.updateStatus
+                            ?: stringResource(if (strictOffline) R.string.disabled_by_strict_offline_mode else R.string.checks_public_releases),
                         icon = Icons.Rounded.Refresh,
                         palette = palette,
                         enabled = !strictOffline && !state.checkingUpdates,
@@ -967,7 +1012,7 @@ fun SettingsScreen(
                     )
                     state.releaseUrl?.let { url ->
                         ActionRow(
-                            title = tx("Open latest release"),
+                            title = stringResource(R.string.open_latest_release),
                             subtitle = url,
                             icon = Icons.Rounded.Info,
                             palette = palette,
@@ -983,8 +1028,8 @@ fun SettingsScreen(
                             Modifier.fillMaxWidth().padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(tx("Buy Me a Coffee"), color = palette.textPrimary, fontWeight = FontWeight.Bold)
-                            Text(tx("Support DAWI if you find it useful. Completely optional."), color = palette.textMuted, fontSize = 13.sp)
+                            Text(stringResource(R.string.buy_me_a_coffee), color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.support_dawi_if_you_find_it_useful_completely_optional), color = palette.textMuted, fontSize = 13.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Button(
                                     onClick = callbacks.onBuyCoffee,
@@ -993,16 +1038,16 @@ fun SettingsScreen(
                                 ) {
                                     Icon(Icons.Rounded.Coffee, contentDescription = null)
                                     Spacer(Modifier.size(7.dp))
-                                    Text(tx("Buy Me a Coffee"))
+                                    Text(stringResource(R.string.buy_me_a_coffee))
                                 }
                                 OutlinedButton(
-                                    onClick = { copySupportLink(context, arabicLanguage) },
+                                    onClick = { copySupportLink(context) },
                                     modifier = Modifier.weight(1f),
-                                ) { Text(tx("Copy Link")) }
+                                ) { Text(stringResource(R.string.copy_link)) }
                             }
                             SettingsToggleRow(
-                                label = tx("Test / mock mode — not a verified payment"),
-                                subtitle = tx("Returning from the coffee page advances a local chess rank only."),
+                                label = stringResource(R.string.test_mock_mode_not_a_verified_payment),
+                                subtitle = stringResource(R.string.returning_from_the_coffee_page_advances_a_local_chess_rank_only),
                                 checked = state.chessTestMode,
                                 accent = palette.accent,
                                 onCheckedChange = callbacks.onChessTestModeChange,
@@ -1012,8 +1057,8 @@ fun SettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text("${tx("Chess rank")}: ${tx(state.chessRank)}", color = palette.textPrimary)
-                                TextButton(onClick = callbacks.onShowChessRank) { Text(tx("View rank")) }
+                                Text(stringResource(R.string.chess_rank_status, stringResource(chessRankLabelRes(state.chessRank))), color = palette.textPrimary)
+                                TextButton(onClick = callbacks.onShowChessRank) { Text(stringResource(R.string.view_rank)) }
                             }
                         }
                     }
@@ -1026,9 +1071,9 @@ fun SettingsScreen(
                             Modifier.fillMaxWidth().padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Text(tx("Lyrics attribution"), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.lyrics_attribution), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
                             Text(
-                                tx("Lyrics provided by LRCLIB"),
+                                stringResource(R.string.lyrics_provided_by_lrclib),
                                 color = palette.accent,
                                 modifier = Modifier.clickable {
                                     openAboutLink(context, "https://lrclib.net", noBrowserMessage)
@@ -1055,7 +1100,6 @@ private fun SettingsGroupRow(
         SettingsSection.Library -> Icons.Rounded.Folder
         SettingsSection.Lyrics -> Icons.Rounded.MusicNote
         SettingsSection.Playback -> Icons.Rounded.Equalizer
-        SettingsSection.Video -> Icons.Rounded.Movie
         SettingsSection.Stats -> Icons.AutoMirrored.Rounded.ShowChart
         SettingsSection.Notifications -> Icons.Rounded.Notifications
         SettingsSection.Backup -> Icons.Rounded.PrivacyTip
@@ -1074,12 +1118,12 @@ private fun SettingsGroupRow(
             Icon(icon, contentDescription = null, tint = palette.accent)
         }
         Column(Modifier.weight(1f)) {
-            Text(tx(section.title), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(section.titleRes), color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Text(status, color = palette.textMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = tx("Open settings section"), tint = palette.textMuted)
+        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = stringResource(R.string.open_settings_section), tint = palette.textMuted)
     }
 }
 
@@ -1090,18 +1134,30 @@ private fun sectionStatus(
     visibleTrackCount: Int,
     statsSummary: String,
     lyricsFolderConfigured: Boolean,
-    arabicLanguage: Boolean,
+    localeTag: String,
 ): String = when (section) {
-    SettingsSection.Profile -> tx("Personal details stay on this device")
-    SettingsSection.Appearance -> "${tx("Theme")}: ${tx(theme.title)}"
-    SettingsSection.Library -> "${tx("Visible tracks")}: ${ltrIsolate("$visibleTrackCount")}"
-    SettingsSection.Lyrics -> tx(if (lyricsFolderConfigured) "Lyrics folder ready" else "No lyrics folder")
-    SettingsSection.Playback -> tx("Audio player")
-    SettingsSection.Video -> tx("PiP, gestures & orientation")
+    SettingsSection.Profile -> stringResource(R.string.personal_details_stay_on_this_device)
+    SettingsSection.Appearance -> stringResource(R.string.theme_status, stringResource(theme.titleRes))
+    SettingsSection.Library -> stringResource(R.string.visible_tracks_status, ltrIsolate("$visibleTrackCount"))
+    SettingsSection.Lyrics -> stringResource(if (lyricsFolderConfigured) R.string.lyrics_folder_ready else R.string.no_lyrics_folder)
+    SettingsSection.Playback -> stringResource(R.string.audio_player)
     SettingsSection.Stats -> statsSummary
-    SettingsSection.Notifications -> tx("Gentle inactivity reminders")
-    SettingsSection.Backup -> tx("Tracks stay on this device")
-    SettingsSection.Language -> tx(if (arabicLanguage) "العربية" else "English")
+    SettingsSection.Notifications -> stringResource(R.string.gentle_inactivity_reminders)
+    SettingsSection.Backup -> stringResource(R.string.tracks_stay_on_this_device)
+    SettingsSection.Language -> when (localeTag) {
+        "ar" -> "العربية"
+        "es" -> "Español"
+        "fr" -> "Français"
+        "de" -> "Deutsch"
+        "pt-BR" -> "Português"
+        "tr" -> "Türkçe"
+        "ru" -> "Русский"
+        "zh-CN" -> "中文"
+        "ja" -> "日本語"
+        "ko" -> "한국어"
+        "hi" -> "हिन्दी"
+        else -> "English"
+    }
 }
 
 @Composable
@@ -1120,7 +1176,7 @@ private fun ThemeOptionCard(
             .clickable(onClick = onClick).padding(12.dp),
     ) {
         Column(Modifier.fillMaxSize()) {
-            Text(tx(option.title), color = foreground, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 24.dp))
+            Text(stringResource(option.titleRes), color = foreground, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 24.dp))
             Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(25.dp).clip(CircleShape).background(optionPalette.accent), contentAlignment = Alignment.Center) {
@@ -1162,7 +1218,7 @@ private fun AppIconChoice(
         if (drawableId != 0) {
             ComposeImage(
                 painterResource(drawableId),
-                contentDescription = tx("DAWI icon ${number}"),
+                contentDescription = stringResource(R.string.dawi_icon_number, number),
                 modifier = Modifier.size(44.dp).padding(5.dp),
             )
         }
@@ -1180,27 +1236,17 @@ private fun openAboutLink(context: android.content.Context, url: String, errorMe
     }
 }
 
-private fun openSupportLink(context: android.content.Context, arabic: Boolean) {
-    try {
-        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(SUPPORT_URL)))
-    } catch (error: android.content.ActivityNotFoundException) {
-        copySupportLink(context, arabic)
-    } catch (error: SecurityException) {
-        copySupportLink(context, arabic)
-    }
-}
-
-private fun copySupportLink(context: android.content.Context, arabic: Boolean) {
+private fun copySupportLink(context: android.content.Context) {
     val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
     if (clipboard == null) {
-        android.widget.Toast.makeText(context, tx("Could not copy support link", arabic), android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(context, context.getString(R.string.could_not_copy_support_link), android.widget.Toast.LENGTH_SHORT).show()
         return
     }
     try {
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("DAWI support", SUPPORT_URL))
-        android.widget.Toast.makeText(context, tx("Support link copied", arabic), android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(context, context.getString(R.string.support_link_copied), android.widget.Toast.LENGTH_SHORT).show()
     } catch (error: SecurityException) {
-        android.widget.Toast.makeText(context, tx("Could not copy support link", arabic), android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(context, context.getString(R.string.could_not_copy_support_link), android.widget.Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -1289,21 +1335,5 @@ private fun ActionRow(
             Text(subtitle, color = palette.textMuted.copy(alpha = alpha), fontSize = 12.sp)
         }
         Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = palette.textMuted)
-    }
-}
-
-@Composable
-private fun PlaceholderPanel(
-    text: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    palette: PulsePalette,
-) {
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(palette.surface).padding(18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(30.dp))
-        Text(tx(text), color = palette.textMuted)
     }
 }

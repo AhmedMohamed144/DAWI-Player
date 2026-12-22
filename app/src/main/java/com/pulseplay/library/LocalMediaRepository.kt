@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.ContentUris
 import android.os.Build
 import android.provider.MediaStore
+import java.io.FileNotFoundException
 
 data class LibraryFilter(
     val minDurationMs: Long = 30_000L,
@@ -16,6 +17,17 @@ data class LibraryFilter(
 class LocalMediaRepository(private val resolver: ContentResolver) {
     fun songs(filter: LibraryFilter = LibraryFilter()): List<MediaEntry> =
         queryAudio().filter { it.passesLibrary(filter) }
+
+    fun isAccessible(entry: MediaEntry): Boolean =
+        try {
+            resolver.openFileDescriptor(entry.uri, "r")?.use { true } ?: false
+        } catch (_: FileNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        } catch (_: IllegalArgumentException) {
+            false
+        }
 
     fun videos(filter: LibraryFilter = LibraryFilter()): List<MediaEntry> =
         queryVideo().filter { it.passesLibrary(filter) }
@@ -34,10 +46,15 @@ class LocalMediaRepository(private val resolver: ContentResolver) {
             if (Build.VERSION.SDK_INT >= 29) add(MediaStore.Audio.Media.RELATIVE_PATH)
         }.toTypedArray()
 
+        val selection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.IS_TRASHED} = 0"
+        } else {
+            "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+        }
         val cursor = resolver.query(
             collection,
             projection,
-            "${MediaStore.Audio.Media.IS_MUSIC} != 0",
+            selection,
             null,
             "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC",
         ) ?: throw IllegalStateException("The audio media provider returned no cursor.")

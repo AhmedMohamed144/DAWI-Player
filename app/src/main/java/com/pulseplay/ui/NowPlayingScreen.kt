@@ -2,6 +2,9 @@
 
 package com.pulseplay.ui
 
+import androidx.compose.ui.res.stringResource
+import com.pulseplay.R
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -67,6 +70,7 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ModalBottomSheet
@@ -319,7 +323,23 @@ fun NowPlayingScreen(
     var screenResumed by remember(lifecycleOwner) {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
-    val palette = pulsePalette(theme, sampledAccent, state.isLightMode)
+    val palette = pulsePalette(theme, sampledAccent, if (blurredBackdrop) false else state.isLightMode)
+    val overlayColorScheme = if (blurredBackdrop) {
+        MaterialTheme.colorScheme.copy(
+            onSurface = Color.White,
+            onSurfaceVariant = Color(0xD9FFFFFF),
+            onBackground = Color.White,
+            surface = Color(0xFF171326),
+            surfaceContainerLowest = Color(0xFF120F1E),
+            surfaceContainerLow = Color(0xFF171326),
+            surfaceContainer = Color(0xFF1E1830),
+            surfaceContainerHigh = Color(0xFF251E3A),
+            surfaceContainerHighest = Color(0xFF2C2444),
+        )
+    } else {
+        MaterialTheme.colorScheme
+    }
+    val overlayContentColor = if (blurredBackdrop) Color.White else LocalContentColor.current
     val backdrop by animateColorAsState(
         targetValue = palette.accentGlow.copy(alpha = 0.42f),
         label = "cover matched background",
@@ -411,6 +431,8 @@ fun NowPlayingScreen(
         }
     }
 
+    MaterialTheme(colorScheme = overlayColorScheme) {
+    CompositionLocalProvider(LocalContentColor provides overlayContentColor) {
     Box(
         Modifier.fillMaxSize().background(
             Brush.radialGradient(
@@ -515,7 +537,7 @@ fun NowPlayingScreen(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            entry?.title ?: tx("Choose a local track"),
+                            entry?.title ?: stringResource(R.string.choose_a_local_track),
                             color = palette.textPrimary,
                             fontSize = 24.sp,
                             fontWeight = FontWeight.Bold,
@@ -524,7 +546,7 @@ fun NowPlayingScreen(
                             style = TextStyle(textDirection = TextDirection.ContentOrLtr),
                         )
                         Text(
-                            entry?.displayArtist(tx("Unknown artist")) ?: tx("DAWI · Offline"),
+                            entry?.displayArtist(stringResource(R.string.unknown_artist)) ?: stringResource(R.string.dawi_offline),
                             color = palette.textMuted,
                             fontSize = 15.sp,
                             maxLines = 1,
@@ -538,7 +560,7 @@ fun NowPlayingScreen(
                     }) {
                         Icon(
                             if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            contentDescription = tx(if (liked) "Unlike" else "Like"),
+                            contentDescription = stringResource(if (liked) R.string.unlike else R.string.like),
                             tint = if (liked) palette.accent else palette.textMuted,
                             modifier = Modifier.graphicsLayer(scaleX = heartScale, scaleY = heartScale),
                         )
@@ -549,7 +571,7 @@ fun NowPlayingScreen(
                     ) {
                         Icon(
                             Icons.Rounded.MoreHoriz,
-                            contentDescription = tx("More"),
+                            contentDescription = stringResource(R.string.more),
                             tint = if (entry != null) palette.textMuted else palette.textMuted.copy(alpha = 0.4f),
                         )
                     }
@@ -625,7 +647,7 @@ fun NowPlayingScreen(
                             modifier = Modifier.size(19.dp),
                         )
                         Text(
-                            if (label == "Speed") "${tx(label)} ${String.format(java.util.Locale.US, "%.2f", speed).trimEnd('0').trimEnd('.')}x" else tx(label),
+                            if (label == "Speed") stringResource(R.string.speed_value_format, stringResource(utilityLabelRes(label)), String.format(java.util.Locale.US, "%.2f", speed).trimEnd('0').trimEnd('.')) else stringResource(utilityLabelRes(label)),
                             color = if (loopActive) palette.accent else palette.textPrimary,
                             fontSize = 9.sp,
                             maxLines = 1,
@@ -649,7 +671,7 @@ fun NowPlayingScreen(
                 ) {
                     if (state.abLoopStartMs != null && state.abLoopEndMs != null) {
                         Text(
-                            tx("A-B ON"),
+                            stringResource(R.string.a_b_on),
                             color = palette.accent,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
@@ -671,7 +693,7 @@ fun NowPlayingScreen(
                     }
                     Spacer(Modifier.weight(1f))
                     Text(
-                        tx("Clear"),
+                        stringResource(R.string.clear),
                         color = palette.accent,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -685,7 +707,7 @@ fun NowPlayingScreen(
     if (showThemeGallery) {
         ModalBottomSheet(onDismissRequest = { showThemeGallery = false }, containerColor = palette.background) {
             Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                Text(tx("Theme gallery"), color = palette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.theme_gallery), color = palette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(12.dp))
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
@@ -694,9 +716,9 @@ fun NowPlayingScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(PulseTheme.selectable) { option ->
-                        val optionPalette = pulsePalette(option, if (option == PulseTheme.CoverGlow) sampledAccent else null)
+                        val optionPalette = pulsePalette(option)
                         ThemePreviewCard(
-                            title = tx(option.title),
+                            title = stringResource(option.titleRes),
                             palette = optionPalette,
                             selected = option == theme,
                             onClick = {
@@ -707,7 +729,7 @@ fun NowPlayingScreen(
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(tx("Blurred artwork backdrop"), color = palette.textPrimary)
+                    Text(stringResource(R.string.blurred_artwork_backdrop), color = palette.textPrimary)
                     Switch(
                         checked = blurredBackdrop,
                         onCheckedChange = onBlurBackdrop,
@@ -724,14 +746,14 @@ fun NowPlayingScreen(
     if (showSleep) {
         ModalBottomSheet(onDismissRequest = { showSleep = false }, containerColor = palette.background) {
             Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                Text(tx("Sleep timer"), color = palette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.sleep_timer), color = palette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
                 listOf(15, 30, 45, 60).forEach { minutes ->
-                    Text("${minutes}m", color = palette.textPrimary, modifier = Modifier.fillMaxWidth().clickable {
+                    Text(stringResource(R.string.minutes_suffix, minutes), color = palette.textPrimary, modifier = Modifier.fillMaxWidth().clickable {
                         onSleep(minutes); showSleep = false
                     }.padding(vertical = 12.dp))
                 }
-                Text(tx("End of track"), color = palette.textPrimary, modifier = Modifier.fillMaxWidth().clickable {
+                Text(stringResource(R.string.end_of_track), color = palette.textPrimary, modifier = Modifier.fillMaxWidth().clickable {
                     onSleep(null); showSleep = false
                 }.padding(vertical = 12.dp))
             }
@@ -741,7 +763,7 @@ fun NowPlayingScreen(
     if (showQueue) {
         ModalBottomSheet(onDismissRequest = { showQueue = false }, containerColor = palette.background) {
             Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                Text(tx("Queue"), color = palette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.queue), color = palette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 LazyColumn(Modifier.fillMaxWidth().height(360.dp)) {
                     itemsIndexed(queue) { index, item ->
                         Row(Modifier.fillMaxWidth().clickable { onQueueJump(index); showQueue = false }.padding(vertical = 10.dp),
@@ -858,6 +880,8 @@ fun NowPlayingScreen(
         )
     }
 }
+}
+}
 
 @Composable
 private fun LiveLyricPill(
@@ -916,7 +940,7 @@ private fun LiveLyricPill(
                     }
                 }
             }
-            Text(tx("Lyrics"), color = palette.primary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.lyrics), color = palette.primary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -935,12 +959,12 @@ private fun NowPlayingTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        PlayerIconButton(Icons.AutoMirrored.Rounded.ArrowBack, tx("Back to library"), palette.textPrimary, onClose)
+        PlayerIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back_to_library), palette.textPrimary, onClose)
         Row(
             Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.18f)).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            listOf("Player" to false, "Lyrics" to true).forEach { (label, lyricsTab) ->
+            listOf(R.string.player to false, R.string.lyrics to true).forEach { (labelRes, lyricsTab) ->
                 val selected = showLyrics == lyricsTab
                 Box(
                     Modifier.clip(CircleShape)
@@ -949,7 +973,7 @@ private fun NowPlayingTopBar(
                         .padding(horizontal = 11.dp, vertical = 7.dp),
                 ) {
                     Text(
-                        tx(label),
+                        stringResource(labelRes),
                         color = if (selected) palette.onAccent() else palette.textMuted,
                         fontSize = 12.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
@@ -958,8 +982,8 @@ private fun NowPlayingTopBar(
             }
         }
         Row {
-            PlayerIconButton(Icons.Rounded.Palette, tx("Theme gallery"), palette.primary, onShowThemeGallery)
-            PlayerIconButton(Icons.Rounded.GraphicEq, tx("Change visualizer style"), palette.primary, onChangeVisualizer)
+            PlayerIconButton(Icons.Rounded.Palette, stringResource(R.string.theme_gallery), palette.primary, onShowThemeGallery)
+            PlayerIconButton(Icons.Rounded.GraphicEq, stringResource(R.string.change_visualizer_style), palette.primary, onChangeVisualizer)
         }
     }
 }
@@ -1047,7 +1071,7 @@ private fun NowPlayingPlayerContent(
             exit = fadeOut() + slideOutVertically { it / 2 },
         ) {
             Text(
-                tx(visualizerStyle.title),
+                stringResource(visualizerStyle.titleRes),
                 color = palette.textPrimary,
                 fontSize = 10.sp,
                 modifier = Modifier.clip(CircleShape)
@@ -1056,7 +1080,7 @@ private fun NowPlayingPlayerContent(
             )
         }
     }
-}
+    }
 
 @Composable
 private fun NowPlayingTransportControls(
@@ -1092,18 +1116,18 @@ private fun NowPlayingTransportControls(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            PlayerIconButton(Icons.Rounded.Shuffle, tx("Shuffle"), if (shuffleEnabled) palette.primary else palette.textMuted, onToggleShuffle)
+            PlayerIconButton(Icons.Rounded.Shuffle, stringResource(R.string.shuffle), if (shuffleEnabled) palette.primary else palette.textMuted, onToggleShuffle)
             if (state.category == SmartCategory.PODCAST) {
                 PlayerIconButton(
                     Icons.Rounded.FastRewind,
-                    tx("Seek back 15 seconds"),
+                    stringResource(R.string.seek_back_15_seconds),
                     palette.textPrimary,
                     { onSeek((player.positionMs - 15_000L).coerceAtLeast(0L)) },
                 )
             } else {
                 PlayerIconButton(
                     Icons.Rounded.SkipPrevious,
-                    tx("Previous track"),
+                    stringResource(R.string.previous_track),
                     palette.textPrimary,
                     onPrevious,
                     Modifier.size(34.dp).graphicsLayer(rotationZ = -skipRotation),
@@ -1120,7 +1144,7 @@ private fun NowPlayingTransportControls(
                 ) {
                     Icon(
                         if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = tx(if (player.isPlaying) "Pause" else "Play"),
+                        contentDescription = stringResource(if (player.isPlaying) R.string.pause else R.string.play),
                         tint = palette.onAccent(),
                         modifier = Modifier.size(42.dp).graphicsRotation(playRotation),
                     )
@@ -1129,14 +1153,14 @@ private fun NowPlayingTransportControls(
             if (state.category == SmartCategory.PODCAST) {
                 PlayerIconButton(
                     Icons.Rounded.FastForward,
-                    tx("Seek forward 30 seconds"),
+                    stringResource(R.string.seek_forward_30_seconds),
                     palette.textPrimary,
                     { onSeek((player.positionMs + 30_000L).coerceAtMost(player.durationMs.coerceAtLeast(1L))) },
                 )
             } else {
                 PlayerIconButton(
                     Icons.Rounded.SkipNext,
-                    tx("Next track"),
+                    stringResource(R.string.next_track),
                     palette.textPrimary,
                     onNext,
                     Modifier.size(34.dp).graphicsLayer(rotationZ = skipRotation),
@@ -1144,7 +1168,7 @@ private fun NowPlayingTransportControls(
             }
             PlayerIconButton(
                 if (repeatMode == 2) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                tx(if (repeatMode == 0) "Repeat off" else if (repeatMode == 1) "Repeat all" else "Repeat one"),
+                stringResource(when (repeatMode) { 0 -> R.string.repeat_off; 1 -> R.string.repeat_all; else -> R.string.repeat_one }),
                 if (repeatMode == 0) palette.textMuted else palette.primary,
                 onCycleRepeat,
             )
@@ -1209,13 +1233,13 @@ private fun LyricsPage(
         ) {
             Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(72.dp))
             Spacer(Modifier.height(18.dp))
-            Text(tx("No synced lyrics yet"), color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.no_synced_lyrics_yet), color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
-            Text(tx("Load an .lrc file stored on this device."), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            Text(stringResource(R.string.load_an_lrc_file_stored_on_this_device), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             Spacer(Modifier.height(16.dp))
-            Text(tx("Choose LRC file"), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.clickable(onClick = onLoadLyrics).padding(10.dp))
+            Text(stringResource(R.string.choose_lrc_file), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.clickable(onClick = onLoadLyrics).padding(10.dp))
             Text(
-                tx(if (folderConfigured) "Lyrics folder ready" else "Set Lyrics Folder"),
+                stringResource(if (folderConfigured) R.string.lyrics_folder_ready else R.string.set_lyrics_folder),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.clickable(onClick = onSetLyricsFolder).padding(10.dp),
             )
@@ -1229,7 +1253,7 @@ private fun LyricsPage(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        tx(origin.label),
+                        stringResource(lyricOriginLabelRes(origin)),
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 10.sp,
                         modifier = Modifier.clip(CircleShape)
@@ -1238,7 +1262,7 @@ private fun LyricsPage(
                         style = TextStyle(textDirection = TextDirection.ContentOrLtr),
                     )
                     Text(
-                        tx(if (folderConfigured) "Lyrics folder ready" else "Set Lyrics Folder"),
+                        stringResource(if (folderConfigured) R.string.lyrics_folder_ready else R.string.set_lyrics_folder),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.clickable(onClick = onSetLyricsFolder).padding(5.dp),
                         fontSize = 10.sp,
@@ -1250,28 +1274,28 @@ private fun LyricsPage(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        tx("Edit"),
+                        stringResource(R.string.edit),
                         color = primary,
                         modifier = Modifier.clickable { showEditor = true }.padding(horizontal = 5.dp, vertical = 4.dp),
                         fontSize = 10.sp,
                     )
                     if (!synced) {
                         Text(
-                            tx("Tap to sync"),
+                            stringResource(R.string.tap_to_sync),
                             color = primary,
                             modifier = Modifier.clickable { showTapToSync = true }.padding(horizontal = 5.dp, vertical = 4.dp),
                             fontSize = 10.sp,
                         )
                     }
                     Text(
-                        tx("Reset lyrics"),
+                        stringResource(R.string.reset_lyrics),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.clickable { showResetConfirmation = true }.padding(horizontal = 5.dp, vertical = 4.dp),
                         fontSize = 10.sp,
                     )
                     Spacer(Modifier.weight(1f))
                     Text(
-                        tx("Share quote"),
+                        stringResource(R.string.share_quote),
                         color = primary,
                         modifier = Modifier.clickable {
                             onShareQuote(lines.getOrNull(activeLine)?.text ?: lines.first().text)
@@ -1412,16 +1436,16 @@ private fun LyricsPage(
                 if (showResetConfirmation) {
                 AlertDialog(
                     onDismissRequest = { showResetConfirmation = false },
-                    title = { Text(tx("Reset lyrics")) },
-                    text = { Text(tx("Delete the local lyric edit and reload available lyrics?")) },
+                    title = { Text(stringResource(R.string.reset_lyrics)) },
+                    text = { Text(stringResource(R.string.delete_the_local_lyric_edit_and_reload_available_lyrics)) },
                     confirmButton = {
                         TextButton(onClick = {
                             onDeleteLyrics()
                             showResetConfirmation = false
-                        }) { Text(tx("Reset")) }
+                        }) { Text(stringResource(R.string.reset)) }
                     },
                     dismissButton = {
-                        TextButton(onClick = { showResetConfirmation = false }) { Text(tx("Cancel")) }
+                        TextButton(onClick = { showResetConfirmation = false }) { Text(stringResource(R.string.cancel)) }
                     },
                 )
                 }
@@ -1439,7 +1463,7 @@ private fun LyricsEditorDialog(
     var editedSource by remember(source) { mutableStateOf(source) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tx("Edit lyrics")) },
+        title = { Text(stringResource(R.string.edit_lyrics)) },
         text = {
             OutlinedTextField(
                 value = editedSource,
@@ -1452,10 +1476,10 @@ private fun LyricsEditorDialog(
         },
         confirmButton = {
             TextButton(onClick = { onSave(editedSource) }, enabled = editedSource.isNotBlank()) {
-                Text(tx("Save"))
+                Text(stringResource(R.string.save))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -1473,11 +1497,11 @@ private fun TapToSyncDialog(
     val currentPositionMs by rememberUpdatedState(positionMs)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tx("Tap-to-Sync Studio")) },
+        title = { Text(stringResource(R.string.tap_to_sync_studio)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                if (lineIndex < plainLines.size) "${lineIndex + 1} / ${plainLines.size}" else tx("All lines synced"),
+                if (lineIndex < plainLines.size) "${lineIndex + 1} / ${plainLines.size}" else stringResource(R.string.all_lines_synced),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -1500,7 +1524,7 @@ private fun TapToSyncDialog(
                         }
                     },
                     enabled = currentLine.isNotBlank(),
-                ) { Text(tx("Stamp current line")) }
+                ) { Text(stringResource(R.string.stamp_current_line)) }
                 }
                 TextButton(
                 onClick = {
@@ -1511,16 +1535,16 @@ private fun TapToSyncDialog(
                     }
                 },
                 enabled = stampedLines.isNotEmpty(),
-                ) { Text(tx("Undo")) }
+                ) { Text(stringResource(R.string.undo)) }
             }
         },
         confirmButton = {
             TextButton(
                 onClick = { onSave(stampedLines.joinToString("\n")) },
                 enabled = plainLines.isNotEmpty() && lineIndex == plainLines.size,
-            ) { Text(tx("Save LRC")) }
+            ) { Text(stringResource(R.string.save_lrc)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tx("Cancel")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -1530,3 +1554,12 @@ private fun formatTime(timeMs: Long): String {
 }
 
 private fun Modifier.graphicsRotation(rotation: Float): Modifier = graphicsLayer(rotationZ = rotation)
+
+private fun utilityLabelRes(label: String): Int = when (label) {
+    "Sound studio" -> R.string.sound_studio
+    "Lyrics" -> R.string.lyrics
+    "Speed" -> R.string.speed
+    "Sleep timer" -> R.string.sleep_timer
+    "Queue" -> R.string.queue
+    else -> R.string.a_b_loop
+}

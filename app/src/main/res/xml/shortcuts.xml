@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="play_all"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_dawi_01"
+        android:shortcutShortLabel="@string/shortcut_play_all"
+        android:shortcutLongLabel="@string/shortcut_play_all">
+        <intent
+            android:action="com.dawi.player.PLAY_ALL"
+            android:targetPackage="com.dawi.player"
+            android:targetClass="com.pulseplay.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="quran"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_dawi_01"
+        android:shortcutShortLabel="@string/shortcut_quran"
+        android:shortcutLongLabel="@string/shortcut_quran">
+        <intent
+            android:action="com.dawi.player.PLAY_QURAN"
+            android:targetPackage="com.dawi.player"
+            android:targetClass="com.pulseplay.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="playlists"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_dawi_01"
+        android:shortcutShortLabel="@string/shortcut_playlists"
+        android:shortcutLongLabel="@string/shortcut_playlists">
+        <intent
+            android:action="com.dawi.player.OPEN_PLAYLISTS"
+            android:targetPackage="com.dawi.player"
+            android:targetClass="com.pulseplay.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="favorites"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_dawi_01"
+        android:shortcutShortLabel="@string/shortcut_favorites"
+        android:shortcutLongLabel="@string/shortcut_favorites">
+        <intent
+            android:action="com.dawi.player.PLAY_FAVORITES"
+            android:targetPackage="com.dawi.player"
+            android:targetClass="com.pulseplay.MainActivity" />
+    </shortcut>
+</shortcuts>

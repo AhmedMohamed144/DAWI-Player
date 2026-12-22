@@ -2,6 +2,9 @@
 
 package com.pulseplay.ui
 
+import androidx.compose.ui.res.stringResource
+import com.pulseplay.R
+
 import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
@@ -77,13 +80,13 @@ fun MemoriesScreen(
     val unlocked = if (annual) unlockAnnual else unlockMonthly
     val data = if (demo) MemoriesDemo.build(144) else null
     val cards = listOf(
-        "Total Minutes" to (data?.totalMinutes ?: (snapshot.totalListenedMs / 60000)).toString(),
-        "Top Song" to (data?.topSong ?: snapshot.topSongs.firstOrNull()?.label.orEmpty()),
-        "Top Artist" to (data?.topArtist ?: snapshot.topArtists.firstOrNull()?.label.orEmpty()),
-        "Top Album" to (data?.topAlbum ?: snapshot.topAlbums.firstOrNull()?.label.orEmpty()),
-        "Personality" to (data?.personality ?: "Night Owl"),
-        "Late-Night Track" to (snapshot.topSongs.firstOrNull()?.label.orEmpty()),
-        "Share / Save" to "DAWI",
+        R.string.total_minutes to (data?.totalMinutes ?: (snapshot.totalListenedMs / 60000)).toString(),
+        R.string.top_song to (data?.topSong ?: snapshot.topSongs.firstOrNull()?.label.orEmpty()),
+        R.string.top_artist to (data?.topArtist ?: snapshot.topArtists.firstOrNull()?.label.orEmpty()),
+        R.string.top_album to (data?.topAlbum ?: snapshot.topAlbums.firstOrNull()?.label.orEmpty()),
+        R.string.personality to (data?.personality ?: stringResource(R.string.night_owl)),
+        R.string.late_night_track to (snapshot.topSongs.firstOrNull()?.label.orEmpty()),
+        R.string.share_save to "DAWI",
     )
     val pagerState = rememberPagerState(pageCount = { cards.size })
     var held by remember { mutableStateOf(false) }
@@ -95,9 +98,9 @@ fun MemoriesScreen(
     }
     Column(Modifier.fillMaxSize().background(palette.background)) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tx("Back"), tint = palette.textPrimary) }
-            Text(tx(if (annual) "Annual" else "Monthly"), color = palette.textPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text(if (annual) "Monthly" else "Annual", color = palette.accent, modifier = Modifier.padding(8.dp).combinedClickable(onClick = { annual = !annual }, onLongClick = {}))
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back), tint = palette.textPrimary) }
+            Text(stringResource(if (annual) R.string.annual else R.string.monthly), color = palette.textPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(stringResource(if (annual) R.string.monthly else R.string.annual), color = palette.accent, modifier = Modifier.padding(8.dp).combinedClickable(onClick = { annual = !annual }, onLongClick = {}))
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             repeat(cards.size) { index ->
@@ -106,9 +109,9 @@ fun MemoriesScreen(
         }
         if (!unlocked && !demo) {
             Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text(tx("Memories locked"), color = palette.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text(tx("Keep listening to unlock this recap."), color = palette.textMuted)
-                Text(tx("Demo Preview"), color = palette.accent, modifier = Modifier.padding(top = 18.dp).combinedClickable(onClick = { demo = true }, onLongClick = {}))
+                Text(stringResource(R.string.memories_locked), color = palette.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.keep_listening_to_unlock_this_recap), color = palette.textMuted)
+                Text(stringResource(R.string.demo_preview), color = palette.accent, modifier = Modifier.padding(top = 18.dp).combinedClickable(onClick = { demo = true }, onLongClick = {}))
             }
         } else {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -127,13 +130,13 @@ fun MemoriesScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            if (demo) Text("DEMO", color = Color.White, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 10.dp, vertical = 5.dp))
-                            Text(tx(title), color = palette.textMuted)
+                            if (demo) Text(stringResource(R.string.demo_badge), color = Color.White, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 10.dp, vertical = 5.dp))
+                            Text(stringResource(title), color = palette.textMuted)
                             Text(value, color = palette.textPrimary, fontSize = 34.sp, fontWeight = FontWeight.Black)
-                            if (title == "Share / Save") {
+                            if (title == R.string.share_save) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text(tx("Share"), color = palette.onAccent(), modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(palette.accent).padding(12.dp).combinedClickable(onClick = { sharePlaceholder(context, demo) }, onLongClick = {}))
-                                    Text(tx("Save"), color = palette.textPrimary, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(palette.elevated).padding(12.dp).combinedClickable(onClick = { savePlaceholder(context, demo) }, onLongClick = {}))
+                                    Text(stringResource(R.string.share), color = palette.onAccent(), modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(palette.accent).padding(12.dp).combinedClickable(onClick = { sharePlaceholder(context, demo) }, onLongClick = {}))
+                                    Text(stringResource(R.string.save), color = palette.textPrimary, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(palette.elevated).padding(12.dp).combinedClickable(onClick = { savePlaceholder(context, demo) }, onLongClick = {}))
                                 }
                             }
                         }

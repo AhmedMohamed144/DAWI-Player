@@ -83,6 +83,9 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlist_tracks WHERE playlistId = :playlistId ORDER BY position")
     suspend fun getTracks(playlistId: Long): List<PlaylistTrackEntity>
 
+    @Query("SELECT * FROM playlist_tracks ORDER BY playlistId, position")
+    suspend fun getAllPlaylistTracks(): List<PlaylistTrackEntity>
+
     @Insert
     suspend fun insertPlaylist(playlist: PlaylistEntity): Long
 
@@ -94,6 +97,27 @@ interface PlaylistDao {
 
     @Query("DELETE FROM playlist_tracks WHERE playlistId = :playlistId AND mediaId = :mediaId")
     suspend fun removeTrack(playlistId: Long, mediaId: Long)
+
+    @Query("DELETE FROM playlist_tracks WHERE mediaId = :mediaId")
+    suspend fun removeTrackEverywhere(mediaId: Long)
+
+    @Query("DELETE FROM track_stats WHERE mediaKey = :mediaKey")
+    suspend fun deleteTrackStats(mediaKey: String)
+
+    @Query("DELETE FROM play_events WHERE mediaKey = :mediaKey")
+    suspend fun deletePlayEvents(mediaKey: String)
+
+    @Query("DELETE FROM lyrics_cache WHERE mediaKey = :mediaKey")
+    suspend fun deleteLyricsCache(mediaKey: String)
+
+    @Query("DELETE FROM track_overrides WHERE mediaKey = :mediaKey")
+    suspend fun deleteTrackOverride(mediaKey: String)
+
+    @Query("DELETE FROM track_bookmarks WHERE mediaKey = :mediaKey")
+    suspend fun deleteTrackBookmark(mediaKey: String)
+
+    @Query("UPDATE playlist_tracks SET position = :position WHERE playlistId = :playlistId AND mediaId = :mediaId")
+    suspend fun updateTrackPosition(playlistId: Long, mediaId: Long, position: Int)
 
     @Query("DELETE FROM playlists WHERE id = :playlistId")
     suspend fun deletePlaylist(playlistId: Long)

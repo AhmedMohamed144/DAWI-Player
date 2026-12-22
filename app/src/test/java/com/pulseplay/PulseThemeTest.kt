@@ -12,10 +12,9 @@ import kotlin.math.pow
 
 class PulseThemeTest {
     @Test
-    fun exposesThirtySelectablePalettesAndKeepsCoverGlowAsAMode() {
-        assertEquals(30, PulseTheme.selectable.size)
-        assertFalse(PulseTheme.selectable.contains(PulseTheme.CoverGlow))
-        assertEquals(10, PulseTheme.selectable.indexOf(PulseTheme.DawiMidnight))
+    fun exposesExactlyTenSelectablePalettes() {
+        assertEquals(10, PulseTheme.selectable.size)
+        assertEquals(0, PulseTheme.selectable.indexOf(PulseTheme.DawiMidnight))
         assertEquals(0, PulseTheme.selectable.size % 2)
     }
 
@@ -60,6 +59,12 @@ class PulseThemeTest {
             val lighter = maxOf(luminance(palette.primary), luminance(palette.onAccent()))
             val darker = minOf(luminance(palette.primary), luminance(palette.onAccent()))
             assertTrue(theme.title, (lighter + 0.05f) / (darker + 0.05f) >= 4.5f)
+            val titleLighter = maxOf(luminance(palette.textPrimary), luminance(palette.surface))
+            val titleDarker = minOf(luminance(palette.textPrimary), luminance(palette.surface))
+            assertTrue(
+                "${theme.title} title/surface",
+                (titleLighter + 0.05f) / (titleDarker + 0.05f) >= 4.5f,
+            )
         }
     }
 

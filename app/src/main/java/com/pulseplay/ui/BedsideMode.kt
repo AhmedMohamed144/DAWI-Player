@@ -2,6 +2,9 @@
 
 package com.pulseplay.ui
 
+import androidx.compose.ui.res.stringResource
+import com.pulseplay.R
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,7 +80,7 @@ fun BedsideMode(state: BedsideState, callbacks: BedsideCallbacks) {
     val y by animateDpAsState(if (drift < 2) 0.dp else 8.dp, label = "clock y drift")
     Box(Modifier.fillMaxSize().background(Color.Black).padding(24.dp)) {
         IconButton(onClick = callbacks.onClose, modifier = Modifier.align(Alignment.TopEnd)) {
-            Icon(Icons.Rounded.Close, contentDescription = tx("Close"), tint = Color(0xFF52645E))
+            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.close), tint = Color(0xFF52645E))
         }
         Column(
             Modifier.align(Alignment.Center).padding(start = x, top = y),
@@ -91,18 +94,18 @@ fun BedsideMode(state: BedsideState, callbacks: BedsideCallbacks) {
                     fontWeight = FontWeight.Light,
                 )
                 Text(
-                    SimpleDateFormat("EEE, d MMM", if (LocalArabic.current) Locale("ar") else Locale.US).format(Date(time)),
+                    SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date(time)),
                     color = Color(0xFF17362F),
                     fontSize = 16.sp,
                 )
             }
             Spacer(Modifier.size(46.dp))
-            Text(state.title.ifBlank { tx("Nothing playing yet") }, color = Color(0xFF71837C), fontSize = 17.sp, maxLines = 1)
+            Text(state.title.ifBlank { stringResource(R.string.nothing_playing_yet) }, color = Color(0xFF71837C), fontSize = 17.sp, maxLines = 1)
             Text(state.artist, color = Color(0xFF43544E), fontSize = 13.sp, maxLines = 1)
             Spacer(Modifier.size(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = callbacks.onPrevious) {
-                    Icon(Icons.Rounded.SkipPrevious, contentDescription = tx("Previous track"), tint = Color(0xFF62736D))
+                    Icon(Icons.Rounded.SkipPrevious, contentDescription = stringResource(R.string.previous_track), tint = Color(0xFF62736D))
                 }
                 IconButton(
                     onClick = callbacks.onPlayPause,
@@ -110,20 +113,20 @@ fun BedsideMode(state: BedsideState, callbacks: BedsideCallbacks) {
                 ) {
                     Icon(
                         if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = tx(if (state.isPlaying) "Pause" else "Play"),
+                        contentDescription = stringResource(if (state.isPlaying) R.string.pause else R.string.play),
                         tint = Color(0xFF8AAB9F),
                     )
                 }
                 IconButton(onClick = callbacks.onNext) {
-                    Icon(Icons.Rounded.SkipNext, contentDescription = tx("Next track"), tint = Color(0xFF62736D))
+                    Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.next_track), tint = Color(0xFF62736D))
                 }
             }
             Spacer(Modifier.size(14.dp))
             TextButton(onClick = { showTimer = true }) {
                 Icon(Icons.Rounded.Timer, contentDescription = null, tint = Color(0xFF63766F))
                 Text(
-                    tx(state.sleepMinutes?.let { "Sleep timer" } ?: "Sleep timer") +
-                        (state.sleepMinutes?.let { " · ${ltrIsolate("${it}m")}" } ?: ""),
+                    stringResource(R.string.sleep_timer) +
+                        (state.sleepMinutes?.let { " · ${ltrIsolate(stringResource(R.string.minutes_suffix, it))}" } ?: ""),
                     color = Color(0xFF63766F),
                     modifier = Modifier.padding(start = 6.dp),
                 )
@@ -133,8 +136,8 @@ fun BedsideMode(state: BedsideState, callbacks: BedsideCallbacks) {
     if (showTimer) {
         AlertDialog(
             onDismissRequest = { showTimer = false },
-            title = { Text(tx("Sleep timer")) },
-            text = { Text(tx("Choose when playback should stop.")) },
+            title = { Text(stringResource(R.string.sleep_timer)) },
+            text = { Text(stringResource(R.string.choose_when_playback_should_stop)) },
             confirmButton = {
                 Row {
                     listOf(15, 30, 45, 60).forEach { minutes ->
@@ -145,7 +148,7 @@ fun BedsideMode(state: BedsideState, callbacks: BedsideCallbacks) {
                 }
             },
             dismissButton = {
-                TextButton(onClick = { callbacks.onSleep(null); showTimer = false }) { Text(tx("Turn off")) }
+                TextButton(onClick = { callbacks.onSleep(null); showTimer = false }) { Text(stringResource(R.string.turn_off)) }
             },
         )
     }

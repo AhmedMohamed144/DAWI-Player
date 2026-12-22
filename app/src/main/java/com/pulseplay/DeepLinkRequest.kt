@@ -10,6 +10,7 @@ sealed interface DeepLinkTarget {
     data class Playlist(val value: String) : DeepLinkTarget
     data class Track(val value: String) : DeepLinkTarget
     data class Surah(val value: String) : DeepLinkTarget
+    data class Search(val query: String) : DeepLinkTarget
     data object NowPlaying : DeepLinkTarget
 }
 
@@ -31,6 +32,13 @@ data class DeepLinkRequest(val id: Long, val target: DeepLinkTarget) {
                 "com.dawi.player.PLAY_SURAH" ->
                     value(extras?.getString("surah") ?: extras?.getString("surah_name"), extras?.getString("surahName"))
                         ?.let { DeepLinkTarget.Surah(it) }
+                "android.media.action.MEDIA_PLAY_FROM_SEARCH" ->
+                    value(extras?.getString("query"), extras?.getString("android.intent.extra.TEXT"))
+                        ?.let { DeepLinkTarget.Search(it) }
+                "com.dawi.player.PLAY_ALL" -> DeepLinkTarget.Search("play all")
+                "com.dawi.player.PLAY_QURAN" -> DeepLinkTarget.Search("quran")
+                "com.dawi.player.PLAY_FAVORITES" -> DeepLinkTarget.Search("favorites")
+                "com.dawi.player.OPEN_PLAYLISTS" -> DeepLinkTarget.Search("playlists")
                 else -> fromUri(intent.data)
             } ?: extras?.let { values ->
                 when {
@@ -88,6 +96,11 @@ data class DeepLinkRequest(val id: Long, val target: DeepLinkTarget) {
                         "playlist" -> pathTarget?.let { DeepLinkTarget.Playlist(it) }
                         "track", "song" -> pathTarget?.let { DeepLinkTarget.Track(it) }
                         "surah" -> pathTarget?.let { DeepLinkTarget.Surah(it) }
+                        "search" -> pathTarget?.let { DeepLinkTarget.Search(it) }
+                        "play-all" -> DeepLinkTarget.Search("play all")
+                        "quran" -> DeepLinkTarget.Search("quran")
+                        "favorites" -> DeepLinkTarget.Search("favorites")
+                        "playlists" -> DeepLinkTarget.Search("playlists")
                         "now-playing", "player" -> DeepLinkTarget.NowPlaying
                         else -> null
                     }
@@ -97,6 +110,7 @@ data class DeepLinkRequest(val id: Long, val target: DeepLinkTarget) {
                 is DeepLinkTarget.Playlist -> target.value.takeSafe()?.let { DeepLinkTarget.Playlist(it) }
                 is DeepLinkTarget.Track -> target.value.takeSafe()?.let { DeepLinkTarget.Track(it) }
                 is DeepLinkTarget.Surah -> target.value.takeSafe()?.let { DeepLinkTarget.Surah(it) }
+                is DeepLinkTarget.Search -> target.query.takeSafe()?.let { DeepLinkTarget.Search(it) }
                 else -> target
             }
         }

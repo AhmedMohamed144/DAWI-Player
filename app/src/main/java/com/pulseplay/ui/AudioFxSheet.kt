@@ -1,5 +1,8 @@
 package com.pulseplay.ui
 
+import androidx.compose.ui.res.stringResource
+import com.pulseplay.R
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -104,8 +107,8 @@ fun AudioFxSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(tx("Sound studio"), color = palette.textPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                    Text(tx("Shape the sound on this device"), color = palette.textMuted, fontSize = 13.sp)
+                    Text(stringResource(R.string.sound_studio), color = palette.textPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.shape_the_sound_on_this_device), color = palette.textMuted, fontSize = 13.sp)
                 }
                 Switch(
                     checked = equalizerEnabled,
@@ -122,7 +125,7 @@ fun AudioFxSheet(
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Text(
-                    tx("Reset"),
+                    stringResource(R.string.reset),
                     color = accent,
                     modifier = Modifier.clickable {
                         equalizerEnabled = true
@@ -154,7 +157,7 @@ fun AudioFxSheet(
             ) {
                 items(AudioFxController.presetNames + "Custom") { preset ->
                     PresetChip(
-                        label = tx(preset),
+                        label = stringResource(presetLabelRes(preset)),
                         active = selectedPreset == preset,
                         palette = palette,
                         onClick = {
@@ -211,7 +214,7 @@ fun AudioFxSheet(
             }
             Spacer(Modifier.height(16.dp))
             EffectToggle(
-                label = tx("Bass boost"),
+                label = stringResource(R.string.bass_boost),
                 checked = bassEnabled,
                 value = bassIntensity / 100f,
                 palette = palette,
@@ -224,7 +227,7 @@ fun AudioFxSheet(
                 },
             )
             EffectToggle(
-                label = tx("Room reverb"),
+                label = stringResource(R.string.room_reverb),
                 checked = reverbEnabled,
                 value = reverbIntensity / 100f,
                 palette = palette,
@@ -237,7 +240,7 @@ fun AudioFxSheet(
                 },
             )
             EffectToggle(
-                label = tx("Virtualizer"),
+                label = stringResource(R.string.virtualizer),
                 checked = virtualizerEnabled,
                 value = virtualizerIntensity / 100f,
                 palette = palette,
@@ -252,7 +255,7 @@ fun AudioFxSheet(
             Spacer(Modifier.height(8.dp))
             Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(tx("Volume boost"), color = palette.textPrimary, modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.volume_boost), color = palette.textPrimary, modifier = Modifier.weight(1f))
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Text(
                             ltrIsolate("${(100f + boost * 100f).toInt()}%"),
@@ -277,7 +280,7 @@ fun AudioFxSheet(
             }
             if (boost > 0.8f) {
                 Text(
-                    tx("High volume may damage hearing; use carefully."),
+                    stringResource(R.string.high_volume_may_damage_hearing_use_carefully),
                     color = Color(0xFFFFB45E),
                     fontSize = 11.sp,
                 )
@@ -445,4 +448,20 @@ private fun VerticalBandSlider(
             drawCircle(accent, radius = 9.dp.toPx(), center = androidx.compose.ui.geometry.Offset(centerX, thumbY))
         }
     }
+}
+
+private fun presetLabelRes(name: String): Int = when (name) {
+    "Normal" -> R.string.preset_normal
+    "Classical" -> R.string.preset_classical
+    "Dance" -> R.string.preset_dance
+    "Flat" -> R.string.preset_flat
+    "Folk" -> R.string.preset_folk
+    "Heavy Metal" -> R.string.preset_heavy_metal
+    "Hip-hop" -> R.string.preset_hip_hop
+    "Jazz" -> R.string.preset_jazz
+    "Pop" -> R.string.preset_pop
+    "Rock" -> R.string.preset_rock
+    "Quran / Clarity" -> R.string.preset_quran_clarity
+    "Podcast" -> R.string.preset_podcast
+    else -> R.string.preset_custom
 }

@@ -1,5 +1,7 @@
 package com.pulseplay.ui.theme
 
+import com.pulseplay.R
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,56 +55,31 @@ enum class PulseTheme(
     val group: String = "Dark",
     val isLight: Boolean = false,
     val surfaceColor: Color? = null,
+    val titleRes: Int = 0,
 ) {
-    CoverGlow("Cover Glow (Dynamic)", WarmCrimson, WarmAmber, Ink),
-
-    ObsidianGold("Obsidian Gold", color("#E6B84C"), color("#F5D680"), color("#0D0B08")),
-    MonochromeSilver("Monochrome Silver", color("#E8E8EC"), color("#A0A0AA"), color("#0B0B0D")),
-    ForestMintSand("Forest Mint Sand", color("#3FD6A8"), color("#E6C292"), color("#07261E")),
-    PlumOrchid("Plum Orchid", color("#E385F5"), color("#F4A7B9"), color("#1B0F26")),
-    EspressoCopper("Espresso Copper", color("#E07E4A"), color("#F3B387"), color("#1D120C")),
-    MidnightIce("Midnight Ice", color("#FFFFFF"), color("#66BFFF"), color("#061326")),
-
-    AcidObsidian("Acid Obsidian", color("#A8FF2F"), color("#FFFFFF"), color("#090B06"), "Neon"),
-    CharcoalCoral("Charcoal Coral", color("#FF5F56"), color("#FFA094"), color("#12090A"), "Neon"),
-    CyberAqua("Cyber Aqua", color("#14E2F5"), color("#A5F3FC"), color("#080D16"), "Neon"),
-    CyberGold("Cyber Gold", color("#FFD60A"), color("#FF9500"), color("#0A0803"), "Neon"),
-    DawiMidnight("DAWI Midnight", color("#2FF5A8"), color("#A88BFA"), color("#0E0829"), "Neon", surfaceColor = color("#171038")),
-    SynthMagenta("Synth Magenta", color("#24E1FF"), color("#FF3EB5"), color("#11061D"), "Neon"),
-
-    ElectricLime("Electric Lime", color("#B8FF00"), color("#FFFFFF"), color("#121A02"), "Bold"),
-    RoyalElectric("Royal Electric", color("#3B7CFF"), color("#B8DCFF"), color("#051647"), "Bold"),
-    VibrantCrimson("Vibrant Crimson", color("#FF3B41"), color("#FFD1D1"), color("#2A070A"), "Bold"),
-    BlazeOrange("Blaze Orange", color("#FF7A1A"), color("#FFE0C2"), color("#240F02"), "Bold"),
-    RoyalPurple("Royal Purple", color("#8B5CF6"), color("#FFB59E"), color("#1B0B3B"), "Bold"),
-    DeepTealAmber("Deep Teal Amber", color("#12B5B0"), color("#FBBF24"), color("#03292B"), "Bold"),
-
-    PureEditorialLight("Pure Editorial Light", color("#141414"), color("#666666"), color("#F8F8F8"), "Light", true),
-    WarmCreamRust("Warm Cream Rust", color("#C45C3E"), color("#234B3E"), color("#FAF4EC"), "Light", true),
-    SnowCobalt("Snow Cobalt", color("#1D4ED8"), color("#3B82F6"), color("#F5F7FA"), "Light", true),
-    LinenBurgundy("Linen Burgundy", color("#7A1C33"), color("#C89B3C"), color("#F7F3EE"), "Light", true),
-    AlabasterForest("Alabaster Forest", color("#1E5631"), color("#D96B27"), color("#F4F2EC"), "Light", true),
-    BlushPlum("Blush Plum", color("#5E1D55"), color("#E85D75"), color("#FBF2F4"), "Light", true),
-
-    WineRose("Wine Rose", color("#F472B6"), color("#F3C97A"), color("#2A0612"), "Classic"),
-    NavyAmber("Navy Amber", color("#F59E0B"), color("#FF7A00"), color("#0D1B3E"), "Classic"),
-    MossCream("Moss Cream", color("#C5E080"), color("#E8C38E"), color("#1F2819"), "Classic"),
-    SteelCoral("Steel Coral", color("#FF7F6E"), color("#FFFFFF"), color("#172531"), "Classic"),
-    SlateSky("Slate Sky", color("#60C5FF"), color("#E2F1FF"), color("#141A20"), "Classic"),
-    PureAmoled("Pure AMOLED", color("#FFFFFF"), color("#9CA3AF"), color("#000000"), "Classic");
+    DawiMidnight("DAWI Midnight", color("#2FF5A8"), color("#A88BFA"), color("#0E0829"), "Neon", false, surfaceColor = color("#171038"), titleRes = R.string.theme_dawi_midnight),
+    PureAmoled("Pure AMOLED", color("#FFFFFF"), color("#9CA3AF"), color("#000000"), "Classic", titleRes = R.string.theme_pure_amoled),
+    ObsidianGold("Obsidian Gold", color("#E6B84C"), color("#F5D680"), color("#0D0B08"), titleRes = R.string.theme_obsidian_gold),
+    MidnightIce("Midnight Ice", color("#FFFFFF"), color("#66BFFF"), color("#061326"), titleRes = R.string.theme_midnight_ice),
+    ForestMintSand("Forest Mint Sand", color("#3FD6A8"), color("#E6C292"), color("#07261E"), titleRes = R.string.theme_forest_mint_sand),
+    RoyalPurple("Royal Purple", color("#8B5CF6"), color("#FFB59E"), color("#1B0B3B"), titleRes = R.string.theme_royal_purple),
+    CyberAqua("Cyber Aqua", color("#14E2F5"), color("#A5F3FC"), color("#080D16"), "Neon", titleRes = R.string.theme_cyber_aqua),
+    PureEditorialLight("Pure Editorial Light", color("#141414"), color("#666666"), color("#F8F8F8"), "Light", true, titleRes = R.string.theme_pure_editorial_light),
+    WarmCreamRust("Warm Cream Rust", color("#C45C3E"), color("#234B3E"), color("#FAF4EC"), "Light", true, titleRes = R.string.theme_warm_cream_rust),
+    SnowCobalt("Snow Cobalt", color("#1D4ED8"), color("#3B82F6"), color("#F5F7FA"), "Light", true, titleRes = R.string.theme_snow_cobalt);
 
     val isLightTheme: Boolean get() = isLight
 
     companion object {
-        val selectable: List<PulseTheme> = entries.filter { it != CoverGlow }
-        val groups = listOf("Dark", "Neon", "Bold", "Light", "Classic")
+        val selectable: List<PulseTheme> = entries.toList()
+        val groups = listOf("Dark", "Neon", "Light", "Classic")
     }
 }
 
-enum class ThemeMode(val label: String) {
-    Dark("Dark"),
-    Light("Light"),
-    FollowSystem("Follow System"),
+enum class ThemeMode(val label: String, val labelRes: Int) {
+    Dark("Dark", R.string.theme_mode_dark),
+    Light("Light", R.string.theme_mode_light),
+    FollowSystem("Follow System", R.string.theme_mode_follow_system),
 }
 
 data class PulsePalette(
@@ -121,9 +98,7 @@ data class PulsePalette(
 }
 
 fun pulsePalette(theme: PulseTheme, cover: Color? = null, isLightOverride: Boolean? = null): PulsePalette {
-    val baseAccent = if (theme == PulseTheme.CoverGlow) {
-        (cover ?: WarmCrimson).harmonizedAccent()
-    } else theme.primary
+    val baseAccent = theme.primary
     val isLight = isLightOverride ?: theme.isLight
     val background = if (isLight == theme.isLight) theme.background else if (isLight) {
         Color(0xFFF7F5F9)
@@ -131,9 +106,7 @@ fun pulsePalette(theme: PulseTheme, cover: Color? = null, isLightOverride: Boole
         Color(0xFF121018)
     }
     val accent = if (isLight == theme.isLight) baseAccent else baseAccent.withContrastAgainst(background)
-    val secondary = if (theme == PulseTheme.CoverGlow) {
-        if (cover != null) accent.companionAccent() else WarmAmber.harmonizedAccent()
-    } else theme.secondary
+    val secondary = theme.secondary
     val textPrimary = if (isLight) Color(0xFF141414) else TextPrimary
     val textMuted = if (isLight) Color(0xFF555555) else TextMuted
     val surface = theme.surfaceColor?.takeIf { isLight == theme.isLight } ?: if (isLight) {
@@ -247,11 +220,7 @@ fun ThemePreviewCard(
                 color = if (selected) palette.accent else Color.White.copy(alpha = 0.08f),
                 shape = shape,
             )
-            .background(
-                Brush.linearGradient(
-                    listOf(palette.background, palette.secondary.copy(alpha = 0.72f), palette.accent.copy(alpha = 0.42f), palette.background),
-                ),
-            )
+            .background(palette.surface)
             .clickable(onClick = onClick)
             .padding(10.dp),
     ) {

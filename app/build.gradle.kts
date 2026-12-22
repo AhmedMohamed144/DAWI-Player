@@ -51,6 +51,7 @@ dependencies {
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.10.0")
+    implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.compose.ui:ui")
@@ -68,6 +69,10 @@ dependencies {
     implementation("com.journeyapps:zxing-android-embedded:4.3.0") {
         exclude(group = "com.google.zxing", module = "core")
     }
+
+    implementation("com.google.android.filament:filament-android:1.72.1")
+    implementation("com.google.android.filament:gltfio-android:1.72.1")
+    implementation("com.google.android.filament:filament-utils-android:1.72.1")
 
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
