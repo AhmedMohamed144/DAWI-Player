@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -5,16 +7,35 @@ plugins {
     id("org.jetbrains.kotlin.kapt")
 }
 
+val releaseSigningProperties = Properties().apply {
+    val propertiesFile = rootProject.file("local.properties")
+    if (propertiesFile.isFile) propertiesFile.inputStream().use { load(it) }
+}
+val releaseStoreFile = providers.environmentVariable("DAWI_RELEASE_STORE_FILE").orNull
+    ?: releaseSigningProperties.getProperty("DAWI_RELEASE_STORE_FILE")
+val releaseStorePassword = providers.environmentVariable("DAWI_RELEASE_STORE_PASSWORD").orNull
+    ?: releaseSigningProperties.getProperty("DAWI_RELEASE_STORE_PASSWORD")
+val releaseKeyAlias = providers.environmentVariable("DAWI_RELEASE_KEY_ALIAS").orNull
+    ?: releaseSigningProperties.getProperty("DAWI_RELEASE_KEY_ALIAS")
+val releaseKeyPassword = providers.environmentVariable("DAWI_RELEASE_KEY_PASSWORD").orNull
+    ?: releaseSigningProperties.getProperty("DAWI_RELEASE_KEY_PASSWORD")
+val hasReleaseSigningCredentials = listOf(
+    releaseStoreFile,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword,
+).all { !it.isNullOrBlank() }
+
 android {
-    namespace = "com.pulseplay"
+    namespace = "com.dawi.player"
     compileSdk = 35
 
     defaultConfig {
         applicationId = "com.dawi.player"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
     }
 
     kapt {
@@ -40,6 +61,42 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+
+        signingConfigs {
+            create("release") {
+                if (hasReleaseSigningCredentials) {
+                    storeFile = rootProject.file(checkNotNull(releaseStoreFile))
+                    storePassword = releaseStorePassword
+                    keyAlias = releaseKeyAlias
+                    keyPassword = releaseKeyPassword
+                }
+            }
+        }
+
+        buildTypes {
+            release {
+                isMinifyEnabled = true
+                isShrinkResources = true
+                proguardFiles(
+                    getDefaultProguardFile("proguard-android-optimize.txt"),
+                    "proguard-rules.pro",
+                )
+                if (hasReleaseSigningCredentials) {
+                    signingConfig = signingConfigs.getByName("release")
+                } else {
+                    logger.warn("DAWI release APK will be unsigned. Configure DAWI_RELEASE_* credentials in the environment or local.properties.")
+                }
+            }
+        }
+
+        splits {
+            abi {
+                isEnable = true
+                reset()
+                include("arm64-v8a")
+                isUniversalApk = true
+            }
         }
     }
 }
@@ -78,4 +135,5 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     kapt("androidx.room:room-compiler:2.6.1")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

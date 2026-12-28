@@ -12,5 +12,11 @@ captures/
 *.apk
 *.aab
 *.hprof
+*.jks
+*.keystore
 .DS_Store
 Thumbs.db
+
+# Release signing keys
+*.jks
+*.keystore

@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="backup_export_description">احفظ نسخة JSON قابلة للنقل من بيانات DAWI.</string>
+    <string name="backup_restore_description">اختر نسخة DAWI بصيغة JSON؛ تُحدّث السجلات المطابقة وتبقى البيانات الأخرى.</string>
+    <string name="backup_create">إنشاء نسخة احتياطية</string>
+    <string name="restore_from_backup">استعادة من نسخة احتياطية</string>
+    <string name="backup_item_count_summary">%1$d قائمة تشغيل، %2$d مقطع، %3$d مفضلة، %4$d سجل استماع</string>
+    <string name="backup_export_success">تم حفظ النسخة الاحتياطية بنجاح.</string>
+    <string name="backup_restore_success">تمت استعادة النسخة الاحتياطية بنجاح.</string>
+    <string name="backup_operation_failed">تعذر إكمال العملية. تحقق من الملف المحدد والمساحة المتاحة.</string>
     <string name="app_name">DAWI</string>
     <string name="widget_album_art">غلاف الألبوم</string>
     <string name="widget_default_title">DAWI</string>
@@ -56,6 +64,7 @@
     <string name="delete_this_playlist">حذف قائمة التشغيل؟</string>
     <string name="this_removes_the_playlist_from_this_device_audio_files_stay_where_they_are">تُحذف القائمة من هذا الجهاز. تبقى الملفات الصوتية في مكانها.</string>
     <string name="delete">حذف</string>
+    <string name="delete_from_device">حذف من الجهاز</string>
     <string name="untitled_media">وسائط بلا عنوان</string>
     <string name="on_this_device">على هذا الجهاز</string>
     <string name="no_synced_lyrics_yet">لا توجد كلمات متزامنة بعد</string>
@@ -688,6 +697,27 @@
     <string name="video_aspect_zoom">تكبير</string>
     <string name="video_retry">إعادة المحاولة</string>
     <string name="video_close">إغلاق</string>
+    <string name="video_queue">قائمة الانتظار</string>
+    <string name="video_sleep_timer">مؤقت النوم</string>
+    <string name="video_sleep_timer_minutes">بعد %1$d دقيقة</string>
+    <string name="video_sleep_timer_cancel">إلغاء المؤقت</string>
+    <string name="video_sleep_timer_finished">انتهى مؤقت النوم</string>
+    <string name="video_screenshot">حفظ لقطة شاشة</string>
+    <string name="video_screenshot_saved">تم حفظ لقطة الشاشة</string>
+    <string name="video_screenshot_failed">تعذر حفظ لقطة الشاشة</string>
+    <string name="video_ab_set_a_first">عيّن A قبل B</string>
+    <string name="video_ab_clear">مسح تكرار A-B</string>
+    <string name="video_ab_point_a">تعيين A</string>
+    <string name="video_ab_point_b">تعيين B</string>
+    <string name="video_track_number">المسار %1$d</string>
+    <string name="video_seek_interval">مدة التخطي: %1$d ث</string>
+    <string name="video_seek_back_seconds">−%1$d ث</string>
+    <string name="video_seek_forward_seconds">+%1$d ث</string>
+    <string name="video_subtitle_style">نمط الترجمة</string>
+    <string name="video_subtitle_font_size">حجم الخط: %1$d</string>
+    <string name="video_subtitle_contrast">التباين: %1$d%%</string>
+    <string name="video_subtitle_bold">عريض</string>
+    <string name="video_subtitle_regular">عادي</string>
     <string name="video_audio_track">المسار الصوتي</string>
     <string name="video_default_track">افتراضي</string>
     <string name="video_subtitle_track">مسار الترجمة</string>
@@ -696,4 +726,17 @@
     <string name="shortcut_quran">القرآن</string>
     <string name="shortcut_playlists">قوائم التشغيل</string>
     <string name="shortcut_favorites">المفضلة</string>
+    <string name="playlist_category">الفئة</string>
+    <string name="playlist_cover">الغلاف</string>
+    <string name="edit_playlist">تعديل قائمة التشغيل</string>
+    <string name="choose_playlist_photo">اختيار صورة</string>
+    <string name="playlist_photo_selected">تم اختيار الصورة</string>
+    <string name="playlist_category_lecture">محاضرة</string>
+    <string name="skip_back_15_seconds">رجوع 15 ثانية</string>
+    <string name="skip_forward_15_seconds">تقديم 15 ثانية</string>
+    <string name="video_play_in_background">تشغيل الصوت في الخلفية</string>
+    <string name="audio_route_bluetooth_connected">تم توصيل سماعات بلوتوث</string>
+    <string name="audio_route_bluetooth_disconnected">تم فصل سماعات بلوتوث</string>
+    <string name="audio_route_wired_connected">تم توصيل سماعات سلكية</string>
+    <string name="audio_route_wired_disconnected">تم فصل سماعات سلكية</string>
 </resources>

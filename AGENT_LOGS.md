@@ -281,3 +281,82 @@
 - Added the 18 missing English string keys in all 11 non-English locales. XML parity check: all **643** English `<string>` keys are present exactly once in each locale.
 - Verification: `.\gradlew.bat --no-daemon :app:assembleDebug testDebugUnitTest` **BUILD SUCCESSFUL**; **85 passed, 0 failed, 0 errors, 0 skipped**.
 - Constraint audit: KAPT remains enabled; Filament `1.72.1` remains pinned for `filament-android`, `gltfio-android`, and `filament-utils-android` with no `filamat-android`; merged manifest has neither `RECORD_AUDIO` nor `SYSTEM_ALERT_WINDOW`. No push, tag, or GitHub Release was performed.
+
+## 2026-12-28 — DAWI icon, playback, namespace, and release setup
+
+- Fixed theme/icon mismatch using an explicit ten-theme-to-artwork mapping. The default DAWI theme now points to the exact DAWI Midnight icon artwork while aliases remain exactly ten.
+- Persisted speed, pitch, and pitch-link preference; playback tuning now applies while adjusting controls and is restored when a MediaController reconnects or a queue is set. Added unit coverage for tuning bounds.
+- Added a confirmed playlist-track “Delete from device” option that calls the existing LibraryScreen MediaStore trash/delete and cleanup path. Added a real translation in each of the 12 locale resource sets.
+- Added permission-free foreground hardware volume handling: volume-up at system maximum advances DAWI boost in 10% steps, volume-down steps back to 100% before system volume, state persists from 100–300%, and PlaybackService attaches a LoudnessEnhancer to its active audio session. The slider/reset pill auto-hides after three seconds.
+- Fixed video previous/next controls to select adjacent entries in the video list rather than seek by ten seconds. Added bounded seek and neighbor-selection rules/tests.
+- Refactored app/test package paths and declarations to `com.dawi.player`; renamed `PulsePlayApp`, `PulsePlayTheme`, and `PulsePlayDatabase` to `DawiApp`, `DawiTheme`, and `DawiDatabase`. `applicationId` remains `com.dawi.player`; the Room database filename `pulseplay.db` and preferences file `pulseplay_settings` are intentionally retained as existing on-device storage identifiers to avoid losing user data.
+- Release setup: `versionCode=3`, `versionName=1.2.0`, R8/resource shrinking, arm64-v8a plus universal ABI outputs, and environment/local.properties signing inputs. Local keystore extensions are gitignored. No signing credentials were present in this workspace, so Gradle warned and emitted unsigned APKs; these are not installable release packages until credentials are configured.
+- Verification: `.\gradlew.bat --no-daemon :app:testDebugUnitTest` **BUILD SUCCESSFUL; 91 passed, 0 failed, 0 errors, 0 skipped**. `.\gradlew.bat --no-daemon :app:assembleRelease` **BUILD SUCCESSFUL**. Merged release manifests contain no RECORD_AUDIO, SYSTEM_ALERT_WINDOW, AccessibilityService, or Billing permission references. No `com.pulseplay` references remain in `app/src`.
+- Size comparison (unminified debug vs R8/resource-shrunk release, same ABI choice): arm64 debug **35,680,970 bytes** -> release **17,120,824 bytes** (52.0% smaller); universal debug **55,510,840 bytes** -> release **36,950,694 bytes** (33.4% smaller). Release outputs: `app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk` and `app/build/outputs/apk/release/app-universal-release-unsigned.apk`.
+- Native alignment: all packaged Filament and AndroidX `.so` files have ELF `PT_LOAD` alignment `0x4000`; `zipalign -c -P 16 4` passed for both release APKs.
+- Signing/install steps: set `DAWI_RELEASE_STORE_FILE`, `DAWI_RELEASE_STORE_PASSWORD`, `DAWI_RELEASE_KEY_ALIAS`, and `DAWI_RELEASE_KEY_PASSWORD` in the environment or ignored `local.properties`, then rerun `.\gradlew.bat --no-daemon :app:assembleRelease`. Verify the signed APK with `apksigner verify --verbose`; install the arm64 output with `adb install -r <signed-arm64-apk>`. Do not distribute the current `-unsigned.apk` files.
+- Remaining requested work not completed in this pass: versioned JSON SAF backup/restore and its Settings/Onboarding UI; persistence/service ownership for the rest of AudioFX preset, band, bass, reverb, and virtualizer state; the broader PotPlayer-style video-player redesign and remaining gestures/power features; a complete performance audit and the requested additional backup/parser/localization tests. No release-signing credentials or real-device validation were available. No push, tag, or GitHub Release was performed.
+
+## 2026-12-28 — AudioFX, backup, video, and performance completion
+
+- Moved the complete AudioFX model (enabled state, preset, EQ levels, bass, reverb, virtualizer, and boost) into persisted app playback settings. `PlaybackService` owns effects attached to the active ExoPlayer audio session; unsupported OEM/device effects are guarded.
+- Added versioned JSON backup/restore through SAF, covering playlists and URI/display-name mappings, favorites, listening history/statistics, profile, display preferences, and playback/AudioFX state. Settings provides counts and result feedback; onboarding offers restore. Restore merges with existing records.
+- Expanded the video player with configurable 5/10/15-second double-tap seeking and ripple feedback, drag seek preview, brightness/volume gestures, temporary 2x hold, zoom/aspect/orientation controls, subtitle styling and offset, audio/subtitle selection, queue, resume position, A-B repeat, sleep timer, screenshots, background audio handoff, PiP, and shared AudioFX controls. Device-level playback/service validation remains outstanding.
+- Reduced startup database work, moved statistics reads off the main thread, isolated playback progress updates, and added stable lazy-list keys. Added focused AudioFX, backup JSON, subtitle parser/sync, and video gesture tests.
+- Verification: `.\gradlew.bat --no-daemon :app:testDebugUnitTest` **BUILD SUCCESSFUL; 100 passed, 0 failed, 0 errors, 0 skipped**. `.\gradlew.bat --no-daemon :app:assembleRelease` **BUILD SUCCESSFUL**.
+- Release APKs are signed (one signer; APK Signature Scheme v2 verified) and `zipalign -c -P 16 4` passed for both:
+  - `D:\Ahmed\medoplayer project\app\build\outputs\apk\release\app-arm64-v8a-release.apk` — **17,190,896 bytes (16.39 MB)**.
+  - `D:\Ahmed\medoplayer project\app\build\outputs\apk\release\app-universal-release.apk` — **37,020,766 bytes (35.31 MB)**.
+- ELF verification found `PT_LOAD` alignment `0x4000` for all 4 native libraries in the arm64 APK and all 16 native libraries across the four ABIs in the universal APK. The merged APK permission lists contain none of `RECORD_AUDIO` or `SYSTEM_ALERT_WINDOW`; no AccessibilityService or Billing permission/service entries were found.
+- Locale verification: all 12 `strings.xml` files contain the same 682 resource keys with matching format placeholders. KAPT remains in use; Filament artifacts remain pinned to 1.72.1. No push, tag, or GitHub Release was performed.
+
+## 2026-12-28 — Playback, playlist, route, and visualizer fixes
+
+- Corrected Settings appearance previews to resolve each theme through the same theme-to-launcher-alias and alias-to-drawable mapping used by the launcher. Removed the main Songs category chip row.
+- Kept pitch and speed in the persisted playback tuning store and applied `PlaybackParameters` when tuning changes, the service reconnects, and the active queue changes. AudioFX state continues to hydrate from persisted state.
+- Added held volume-key repeat at 110 ms intervals. External-volume reset now compares the current system volume with the last persisted observed level, so resuming at an already-low volume does not reset boost unless the user lowered it outside the app.
+- Fixed video controls to reveal on a single tap after auto-hide without consuming double-tap seeking or long-press gestures. Video pauses on `ON_PAUSE`/leave by default; background service handoff remains opt-in.
+- Made playlist card counts observe track-list flows. Added category, built-in cover, and photo choices to both playlist creation paths; podcast/lecture categories retain skip/speed conveniences. The playlist editor supports rename, category, and cover changes.
+- Added a permission-free audio-device callback overlay for wired/Bluetooth connect and disconnect events, plus a PCM pass-through energy processor feeding smoothed bass/mid/overall levels to the visualizer.
+- Verification: `.\gradlew.bat --no-daemon :app:testDebugUnitTest` **BUILD SUCCESSFUL; 107 passed, 0 failed, 0 errors, 0 skipped**. `.\gradlew.bat --no-daemon :app:assembleRelease` **BUILD SUCCESSFUL**.
+- Release APKs have one signer and pass `apksigner verify --verbose` using APK Signature Scheme v2; `zipalign -c -P 16 4` passed for both:
+  - `D:\Ahmed\medoplayer project\app\build\outputs\apk\release\app-arm64-v8a-release.apk` — **17,235,712 bytes (16.44 MiB)**.
+  - `D:\Ahmed\medoplayer project\app\build\outputs\apk\release\app-universal-release.apk` — **37,065,582 bytes (35.35 MiB)**.
+- ELF `PT_LOAD` alignment is at least `0x4000` for all 4 shared objects in the arm64 APK and all 16 shared objects in the universal APK. Merged release manifests contain no `RECORD_AUDIO`, `SYSTEM_ALERT_WINDOW`, AccessibilityService, or Billing permission/service entries.
+- Locale verification: all 12 resource sets contain 686 keys with 0 missing keys and 0 format-placeholder mismatches. KAPT remains in use; Filament remains pinned to `1.72.1` across its three artifacts. No push, tag, or GitHub Release was performed.
+
+## 2026-12-28 — PlaybackService constructor crash fix
+
+- Fixed the constructor-time Context access in `app/src/main/java/com/dawi/player/playback/PlaybackService.kt`: the `musicVolumeObserver` initializer changed from `private val musicVolumeObserver = object : ContentObserver(Handler(mainLooper)) {` (line 79 before the fix) to `private val musicVolumeObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {` (line 80 now). It obtains the main looper statically, before Android attaches the service Context.
+- Audited Android component subclasses in `com.dawi.player`: `MainActivity` already uses `Looper.getMainLooper()`; the widget trampoline Activity, widget BroadcastReceiver, and inactivity JobService do not access Context in field initializers.
+- Verification: `.\gradlew.bat --no-daemon :app:testDebugUnitTest` **BUILD SUCCESSFUL; 107 tests, 0 failures, 0 errors, 0 skipped**. `.\gradlew.bat --no-daemon :app:assembleRelease` **BUILD SUCCESSFUL**.
+- Signed release APKs verified with one signer and APK Signature Scheme v2:
+  - `app/build/outputs/apk/release/app-arm64-v8a-release.apk` — **17,235,712 bytes**.
+  - `app/build/outputs/apk/release/app-universal-release.apk` — **37,065,582 bytes**.
+- KAPT remains enabled and Filament remains pinned to `1.72.1`. No signing files or credentials were displayed or modified; no push, tag, or GitHub Release was performed.
+
+## 2026-12-28 — Real-device tuning, video, and widget fixes
+
+- Pitch/speed freeze root cause: each `SpeedPitchSheet` drag event persisted preferences and synchronously called `MediaController.setPlaybackParameters`; overlapping preview/apply callbacks and a second root `LaunchedEffect` applied the same parameters again. Replaced duplicate remembered tuning state with the shared `PlaybackTuningStore`, preview-only in-memory updates, and service-side ~60 ms playback sampling; only slider finish persists and commits. Speed is finite-clamped to `0.25..3.0`, pitch to `0.5..2.0`, with semitones mapped to `2^(st/12)`.
+- Sound Studio root cause: Reset restored only `AudioFxState`, leaving playback pitch/speed/link untouched; the pitch slider also wrote preferences per raw drag event. Reset now restores default playback tuning as well, and pitch previews publish immediately while persistence occurs on slider finish.
+- Video root causes: overlapping pointer-input handlers and duplicated tap classification could swallow taps/compete with double-tap and drag gestures; auto-hide/timer state was not consistently reset when gesture keys or dialogs changed; disposal/background-audio lifecycle did not consistently clear player-view ownership. Unified gesture handling and explicitly manage lifecycle handoff, pause, and view cleanup while preserving adjacent-video navigation.
+- Widget artwork root causes: service snapshots forwarded embedded bytes but dropped `MediaMetadata.artworkUri`, preventing custom-file artwork from surviving service refreshes; artwork replacement did not account for signature changes; decoding/scaling and RemoteViews bitmap lifetime were inconsistent, and widget helpers lacked explicit R8 keep coverage. Snapshots now carry artwork URIs, source fallback is bounded and logged under `DAWI_WIDGET`, cache replacement checks signatures, and thumbnails remain alive through RemoteViews update.
+- Verification: `.\gradlew.bat --no-daemon :app:testDebugUnitTest` **BUILD SUCCESSFUL; 114 passed, 0 failed, 0 errors, 0 skipped**. `.\gradlew.bat --no-daemon :app:assembleRelease` **BUILD SUCCESSFUL**.
+- Signed release APKs each have one signer and pass `apksigner verify --verbose` with APK Signature Scheme v2; `zipalign -c -P 16 4` passes:
+  - `app/build/outputs/apk/release/app-arm64-v8a-release.apk` — **17,235,712 bytes**.
+  - `app/build/outputs/apk/release/app-universal-release.apk` — **37,065,582 bytes**.
+- KAPT remains enabled; the three Filament artifacts remain pinned to `1.72.1`. No localization strings or permissions were added. Release outputs were verified locally; no real-device test was available. No protected signing files were opened or displayed, and no push, tag, or GitHub Release was performed.
+
+## 2026-12-28 — Focused polish and widget cover fix
+
+- Removed the Pitch control and its preview/persistence callbacks from Sound Studio; its Reset now resets AudioFX only. Speed and pitch remain owned by the shared, persistent `PlaybackTuningStore` and the `SpeedPitchSheet`.
+- Boosted PCM energy normalization with 3.2x input gain, a 0.0015 RMS gate, and a 0.55 perceptual exponent. The visualizer mapping favors bass response; smoothing now attacks in 45 ms and decays in 320 ms. Mapping remains allocation-free on the audio thread, with silence still mapping to zero.
+- Widget cover root cause: the app's queue-next and queue-reorder `MediaItem` builders omitted custom `MediaMetadata.artworkUri`, and the service's own queue builder also dropped custom-cover metadata. In addition, `widget_square.xml` had no `widget_cover` view and the provider skipped cover updates for square widgets. Track cache signatures also did not include both track identity and the actual content URI.
+- Preserved artwork source priority (custom/album file, metadata embedded bytes, metadata artwork URI, MediaStore album/track thumbnails on API 29+, then `MediaMetadataRetriever` on the track's actual content URI). Cache signatures now include track ID and URI; each widget template receives the image on its visible `widget_cover` ID. The 120dp-minimum square template now uses a compact cover/metadata row above its controls so the cover remains visible at its minimum size. Added source success/failure, title/URI, bitmap dimensions, and updated widget-ID logging under `DAWI_WIDGET`.
+- Confirmed `proguard-rules.pro` already keeps the complete `com.dawi.player.widget.**` package, including providers and `WidgetBitmapRenderer`; no R8 keep rule change was needed.
+- Added focused unit coverage for quiet/loud/silent PCM mapping, artwork cache invalidation when track ID or URI changes, and cover ImageView presence in all three widget layouts.
+- Verification: `.\gradlew.bat --no-daemon :app:testDebugUnitTest` **BUILD SUCCESSFUL; 117 tests, 0 failures, 0 errors**. `.\gradlew.bat --no-daemon :app:assembleRelease` **BUILD SUCCESSFUL**.
+- Release APKs each have one signer and pass APK Signature Scheme v2 verification and `zipalign -c -P 16 4`:
+  - `app/build/outputs/apk/release/app-arm64-v8a-release.apk` — **17,252,164 bytes**.
+  - `app/build/outputs/apk/release/app-universal-release.apk` — **37,082,034 bytes**.
+- KAPT remains enabled; Filament remains pinned to `1.72.1` across its three artifacts. No prohibited permissions, AccessibilityService, or Billing SDK were added. Work remained local; no push, tag, or GitHub Release was performed.

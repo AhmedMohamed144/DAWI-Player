@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="backup_export_description">Сохраните переносимую копию данных DAWI в формате JSON.</string>
+    <string name="backup_restore_description">Выберите копию DAWI в JSON: совпадающие записи обновятся, остальные данные сохранятся.</string>
+    <string name="backup_create">Создать резервную копию</string>
+    <string name="restore_from_backup">Восстановить из копии</string>
+    <string name="backup_item_count_summary">Плейлистов: %1$d, треков: %2$d, избранного: %3$d, записей прослушивания: %4$d</string>
+    <string name="backup_export_success">Резервная копия сохранена.</string>
+    <string name="backup_restore_success">Резервная копия восстановлена.</string>
+    <string name="backup_operation_failed">Не удалось завершить операцию. Проверьте выбранный файл и свободное место.</string>
     <string name="app_name">DAWI</string>
     <string name="widget_album_art">Обложка альбома</string>
     <string name="widget_default_title">DAWI</string>
@@ -56,6 +64,7 @@
     <string name="delete_this_playlist">Удалить этот плейлист?</string>
     <string name="this_removes_the_playlist_from_this_device_audio_files_stay_where_they_are">Плейлист будет удалён с этого устройства. Аудиофайлы останутся на месте.</string>
     <string name="delete">Удалить</string>
+    <string name="delete_from_device">Удалить с устройства</string>
     <string name="untitled_media">Медиа без названия</string>
     <string name="on_this_device">На этом устройстве</string>
     <string name="no_synced_lyrics_yet">Синхронизированных текстов пока нет</string>
@@ -680,6 +689,27 @@
     <string name="video_aspect_zoom">Увеличить</string>
     <string name="video_retry">Повторить</string>
     <string name="video_close">Закрыть</string>
+    <string name="video_queue">Очередь</string>
+    <string name="video_sleep_timer">Таймер сна</string>
+    <string name="video_sleep_timer_minutes">Через %1$d мин.</string>
+    <string name="video_sleep_timer_cancel">Отменить таймер</string>
+    <string name="video_sleep_timer_finished">Таймер сна завершён</string>
+    <string name="video_screenshot">Сохранить снимок</string>
+    <string name="video_screenshot_saved">Снимок сохранён</string>
+    <string name="video_screenshot_failed">Не удалось сохранить снимок</string>
+    <string name="video_ab_set_a_first">Сначала установите A</string>
+    <string name="video_ab_clear">Сбросить цикл A–B</string>
+    <string name="video_ab_point_a">Установить A</string>
+    <string name="video_ab_point_b">Установить B</string>
+    <string name="video_track_number">Дорожка %1$d</string>
+    <string name="video_seek_interval">Шаг %1$d сек</string>
+    <string name="video_seek_back_seconds">−%1$d сек</string>
+    <string name="video_seek_forward_seconds">+%1$d сек</string>
+    <string name="video_subtitle_style">Стиль субтитров</string>
+    <string name="video_subtitle_font_size">Размер шрифта: %1$d sp</string>
+    <string name="video_subtitle_contrast">Контраст: %1$d%%</string>
+    <string name="video_subtitle_bold">Жирный</string>
+    <string name="video_subtitle_regular">Обычный</string>
     <string name="video_audio_track">Аудиодорожка</string>
     <string name="video_default_track">По умолчанию</string>
     <string name="video_subtitle_track">Дорожка субтитров</string>
@@ -688,4 +718,17 @@
     <string name="shortcut_quran">Коран</string>
     <string name="shortcut_playlists">Плейлисты</string>
     <string name="shortcut_favorites">Избранное</string>
+    <string name="playlist_category">Категория</string>
+    <string name="playlist_cover">Обложка</string>
+    <string name="edit_playlist">Изменить плейлист</string>
+    <string name="choose_playlist_photo">Выбрать фото</string>
+    <string name="playlist_photo_selected">Фото выбрано</string>
+    <string name="playlist_category_lecture">Лекция</string>
+    <string name="skip_back_15_seconds">Назад на 15 секунд</string>
+    <string name="skip_forward_15_seconds">Вперёд на 15 секунд</string>
+    <string name="video_play_in_background">Воспроизводить звук в фоне</string>
+    <string name="audio_route_bluetooth_connected">Bluetooth-наушники подключены</string>
+    <string name="audio_route_bluetooth_disconnected">Bluetooth-наушники отключены</string>
+    <string name="audio_route_wired_connected">Проводные наушники подключены</string>
+    <string name="audio_route_wired_disconnected">Проводные наушники отключены</string>
 </resources>

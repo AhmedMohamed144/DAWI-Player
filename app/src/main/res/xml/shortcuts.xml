@@ -9,7 +9,7 @@
         <intent
             android:action="com.dawi.player.PLAY_ALL"
             android:targetPackage="com.dawi.player"
-            android:targetClass="com.pulseplay.MainActivity" />
+            android:targetClass="com.dawi.player.MainActivity" />
     </shortcut>
     <shortcut
         android:shortcutId="quran"
@@ -20,7 +20,7 @@
         <intent
             android:action="com.dawi.player.PLAY_QURAN"
             android:targetPackage="com.dawi.player"
-            android:targetClass="com.pulseplay.MainActivity" />
+            android:targetClass="com.dawi.player.MainActivity" />
     </shortcut>
     <shortcut
         android:shortcutId="playlists"
@@ -31,7 +31,7 @@
         <intent
             android:action="com.dawi.player.OPEN_PLAYLISTS"
             android:targetPackage="com.dawi.player"
-            android:targetClass="com.pulseplay.MainActivity" />
+            android:targetClass="com.dawi.player.MainActivity" />
     </shortcut>
     <shortcut
         android:shortcutId="favorites"
@@ -42,6 +42,6 @@
         <intent
             android:action="com.dawi.player.PLAY_FAVORITES"
             android:targetPackage="com.dawi.player"
-            android:targetClass="com.pulseplay.MainActivity" />
+            android:targetClass="com.dawi.player.MainActivity" />
     </shortcut>
 </shortcuts>

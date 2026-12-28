@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="backup_export_description">Speichere eine übertragbare JSON-Kopie deiner DAWI-Daten.</string>
+    <string name="backup_restore_description">Wähle ein DAWI-JSON-Backup; passende Einträge werden aktualisiert, andere Daten bleiben erhalten.</string>
+    <string name="backup_create">Sicherung erstellen</string>
+    <string name="restore_from_backup">Aus Sicherung wiederherstellen</string>
+    <string name="backup_item_count_summary">%1$d Wiedergabelisten, %2$d Titel, %3$d Favoriten, %4$d Hörereignisse</string>
+    <string name="backup_export_success">Sicherung erfolgreich gespeichert.</string>
+    <string name="backup_restore_success">Sicherung erfolgreich wiederhergestellt.</string>
+    <string name="backup_operation_failed">Sicherung konnte nicht abgeschlossen werden. Prüfe die ausgewählte Datei und den verfügbaren Speicherplatz.</string>
     <string name="app_name">DAWI</string>
     <string name="widget_album_art">Albumbild</string>
     <string name="widget_default_title">DAWI</string>
@@ -56,6 +64,7 @@
     <string name="delete_this_playlist">Diese Playlist löschen?</string>
     <string name="this_removes_the_playlist_from_this_device_audio_files_stay_where_they_are">Dies entfernt die Playlist von diesem Gerät. Audiodateien bleiben, wo sie sind.</string>
     <string name="delete">Löschen</string>
+    <string name="delete_from_device">Vom Gerät löschen</string>
     <string name="untitled_media">Medium ohne Titel</string>
     <string name="on_this_device">Auf diesem Gerät</string>
     <string name="no_synced_lyrics_yet">Noch kein synchronisierter Songtext</string>
@@ -672,6 +681,27 @@
     <string name="video_aspect_zoom">Vergrößern</string>
     <string name="video_retry">Erneut versuchen</string>
     <string name="video_close">Schließen</string>
+    <string name="video_queue">Warteschlange</string>
+    <string name="video_sleep_timer">Schlaftimer</string>
+    <string name="video_sleep_timer_minutes">In %1$d Minuten</string>
+    <string name="video_sleep_timer_cancel">Timer abbrechen</string>
+    <string name="video_sleep_timer_finished">Schlaftimer beendet</string>
+    <string name="video_screenshot">Screenshot speichern</string>
+    <string name="video_screenshot_saved">Screenshot gespeichert</string>
+    <string name="video_screenshot_failed">Screenshot konnte nicht gespeichert werden</string>
+    <string name="video_ab_set_a_first">A vor B festlegen</string>
+    <string name="video_ab_clear">A-B-Schleife löschen</string>
+    <string name="video_ab_point_a">Punkt A setzen</string>
+    <string name="video_ab_point_b">Punkt B setzen</string>
+    <string name="video_track_number">Spur %1$d</string>
+    <string name="video_seek_interval">Sprung %1$d Sek.</string>
+    <string name="video_seek_back_seconds">−%1$d Sek.</string>
+    <string name="video_seek_forward_seconds">+%1$d Sek.</string>
+    <string name="video_subtitle_style">Untertitelstil</string>
+    <string name="video_subtitle_font_size">Schriftgröße: %1$d sp</string>
+    <string name="video_subtitle_contrast">Kontrast: %1$d%%</string>
+    <string name="video_subtitle_bold">Fett</string>
+    <string name="video_subtitle_regular">Normal</string>
     <string name="video_audio_track">Audiospur</string>
     <string name="video_default_track">Standard</string>
     <string name="video_subtitle_track">Untertitelspur</string>
@@ -680,4 +710,17 @@
     <string name="shortcut_quran">Koran</string>
     <string name="shortcut_playlists">Wiedergabelisten</string>
     <string name="shortcut_favorites">Favoriten</string>
+    <string name="playlist_category">Kategorie</string>
+    <string name="playlist_cover">Cover</string>
+    <string name="edit_playlist">Playlist bearbeiten</string>
+    <string name="choose_playlist_photo">Foto auswählen</string>
+    <string name="playlist_photo_selected">Foto ausgewählt</string>
+    <string name="playlist_category_lecture">Vortrag</string>
+    <string name="skip_back_15_seconds">15 Sekunden zurück</string>
+    <string name="skip_forward_15_seconds">15 Sekunden vor</string>
+    <string name="video_play_in_background">Audio im Hintergrund abspielen</string>
+    <string name="audio_route_bluetooth_connected">Bluetooth-Kopfhörer verbunden</string>
+    <string name="audio_route_bluetooth_disconnected">Bluetooth-Kopfhörer getrennt</string>
+    <string name="audio_route_wired_connected">Kabelkopfhörer verbunden</string>
+    <string name="audio_route_wired_disconnected">Kabelkopfhörer getrennt</string>
 </resources>

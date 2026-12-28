@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="backup_export_description">Salve uma cópia JSON portátil dos seus dados do DAWI.</string>
+    <string name="backup_restore_description">Escolha um backup JSON do DAWI; registros correspondentes serão atualizados e os demais dados serão mantidos.</string>
+    <string name="backup_create">Criar backup</string>
+    <string name="restore_from_backup">Restaurar do backup</string>
+    <string name="backup_item_count_summary">%1$d playlists, %2$d faixas, %3$d favoritos, %4$d registros de reprodução</string>
+    <string name="backup_export_success">Backup salvo com sucesso.</string>
+    <string name="backup_restore_success">Backup restaurado com sucesso.</string>
+    <string name="backup_operation_failed">Não foi possível concluir o backup. Verifique o arquivo selecionado e o espaço disponível.</string>
     <string name="app_name">DAWI</string>
     <string name="widget_album_art">Arte do álbum</string>
     <string name="widget_default_title">DAWI</string>
@@ -56,6 +64,7 @@
     <string name="delete_this_playlist">Excluir esta playlist?</string>
     <string name="this_removes_the_playlist_from_this_device_audio_files_stay_where_they_are">Isso remove a playlist deste dispositivo. Os arquivos de áudio permanecem onde estão.</string>
     <string name="delete">Excluir</string>
+    <string name="delete_from_device">Excluir do dispositivo</string>
     <string name="untitled_media">Mídia sem título</string>
     <string name="on_this_device">Neste dispositivo</string>
     <string name="no_synced_lyrics_yet">Ainda não há letra sincronizada</string>
@@ -676,6 +685,27 @@
     <string name="video_aspect_zoom">Ampliar</string>
     <string name="video_retry">Tentar novamente</string>
     <string name="video_close">Fechar</string>
+    <string name="video_queue">Fila</string>
+    <string name="video_sleep_timer">Temporizador de suspensão</string>
+    <string name="video_sleep_timer_minutes">Em %1$d minutos</string>
+    <string name="video_sleep_timer_cancel">Cancelar temporizador</string>
+    <string name="video_sleep_timer_finished">Temporizador encerrado</string>
+    <string name="video_screenshot">Salvar captura de tela</string>
+    <string name="video_screenshot_saved">Captura de tela salva</string>
+    <string name="video_screenshot_failed">Não foi possível salvar a captura</string>
+    <string name="video_ab_set_a_first">Defina A antes de B</string>
+    <string name="video_ab_clear">Limpar repetição A-B</string>
+    <string name="video_ab_point_a">Definir A</string>
+    <string name="video_ab_point_b">Definir B</string>
+    <string name="video_track_number">Faixa %1$d</string>
+    <string name="video_seek_interval">Pular %1$d s</string>
+    <string name="video_seek_back_seconds">−%1$d s</string>
+    <string name="video_seek_forward_seconds">+%1$d s</string>
+    <string name="video_subtitle_style">Estilo das legendas</string>
+    <string name="video_subtitle_font_size">Tamanho da fonte: %1$d sp</string>
+    <string name="video_subtitle_contrast">Contraste: %1$d%%</string>
+    <string name="video_subtitle_bold">Negrito</string>
+    <string name="video_subtitle_regular">Normal</string>
     <string name="video_audio_track">Faixa de áudio</string>
     <string name="video_default_track">Padrão</string>
     <string name="video_subtitle_track">Faixa de legendas</string>
@@ -684,4 +714,17 @@
     <string name="shortcut_quran">Alcorão</string>
     <string name="shortcut_playlists">Listas de reprodução</string>
     <string name="shortcut_favorites">Favoritos</string>
+    <string name="playlist_category">Categoria</string>
+    <string name="playlist_cover">Capa</string>
+    <string name="edit_playlist">Editar playlist</string>
+    <string name="choose_playlist_photo">Escolher foto</string>
+    <string name="playlist_photo_selected">Foto selecionada</string>
+    <string name="playlist_category_lecture">Palestra</string>
+    <string name="skip_back_15_seconds">Voltar 15 segundos</string>
+    <string name="skip_forward_15_seconds">Avançar 15 segundos</string>
+    <string name="video_play_in_background">Reproduzir áudio em segundo plano</string>
+    <string name="audio_route_bluetooth_connected">Fones Bluetooth conectados</string>
+    <string name="audio_route_bluetooth_disconnected">Fones Bluetooth desconectados</string>
+    <string name="audio_route_wired_connected">Fones com fio conectados</string>
+    <string name="audio_route_wired_disconnected">Fones com fio desconectados</string>
 </resources>
