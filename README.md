@@ -1,50 +1,114 @@
-# DAWI
+<div align="center">
+  <img src="https://capsule-render.vercel.app/api?type=waving&color=0:160D33,100:2FF7B5&height=180&section=header&text=DAWI%20Player&fontSize=48&fontColor=FFFFFF&animation=twinkling&fontAlignY=38" alt="DAWI Player wave header" />
+</div>
 
-An offline-first local audio and video player for Android, built with privacy, Arabic RTL parity, and zero ads or tracking.
+<div align="center">
+  <img src="docs/screenshots/logo.jpeg" alt="DAWI Player logo" width="180" />
 
-> **Current status:** `v1.0.0` is an early **debug preview release** shared transparently while a visual/design-system refactor is planned for **v1.1** (focusing on polish, widgets, contrast, and stability without adding new features).
+  <h1>DAWI Player</h1>
 
-## Key Features
+  <p><strong>Your music. Your device. Your privacy.</strong></p>
 
-- **Local Library & Playlists:** Browse `Songs`, `Albums`, `Artists`, `Folders`, `Playlists`, and `Videos`; drag-to-reorder playlists with 2×2 collage artwork; multi-select batch actions (`Add to playlist`, `Play next`, `Share audio`, `Hide`, `Delete`); search, sort, shuffle, and `Play all`.
-- **Player & Synced Lyrics:** Embedded lyrics and local `.lrc` folder support, optional opt-in LRCLIB lookup (with `Strict Offline Mode`), timing/font controls, quote-sharing card, speed/pitch control, sleep timer, queue, and **A-B Repeat** across all audio items.
-- **Sound Studio (10-Band EQ):** Built-in presets (`Normal`, `Classical`, `Dance`, `Flat`, `Folk`, `Heavy Metal`, `Hip-hop`, `Jazz`, `Quran / Clarity`, `Podcast`, `Custom`), Bass Boost, Room Reverb, Virtualizer, and Volume Boost.
-- **Visualizers:** 4 selectable styles in Playback settings (`Glow ring`, `Radial`, `Spectrum`, `Wave`).
-- **Customization:** 20+ themes, `Dark / Light / Follow System`, `Cover Glow`, blurred custom backdrop (blur and dim sliders), and 30 app icon variants with theme sync.
-- **Filters & Privacy:** Category toggles (`Music`, `Quran`, `Podcast`), minimum duration filter, WhatsApp/Telegram/system clutter exclusion, zero accounts, zero ads, and no analytics/tracking.
-- **Extras:** Local Profile (avatar, display name, Male/Female), quick Onboarding, `Stats & Memories` (heatmap + demo recap), gentle inactivity reminders, deep links/intents for playlists/tracks/Surahs, home screen widgets, on-demand GitHub Releases update checker, and an optional `Buy Me a Coffee` section with local mock/test chess-rank progression.
+  <a href="https://github.com/AhmedMohamed144/DAWI-Player/releases/tag/v1.2.0">
+    <img src="https://img.shields.io/github/v/release/AhmedMohamed144/DAWI-Player?style=for-the-badge&label=Latest%20Release&color=2FF7B5&labelColor=160D33" alt="Latest Release v1.2.0" />
+  </a>
+  <img src="https://img.shields.io/github/downloads/AhmedMohamed144/DAWI-Player/total?style=for-the-badge&label=Downloads&color=A78BFA&labelColor=160D33" alt="Downloads" />
+  <img src="https://img.shields.io/badge/Kotlin-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white&labelColor=160D33" alt="Kotlin" />
+  <img src="https://img.shields.io/badge/Android-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=160D33" alt="Android" />
+  <img src="https://img.shields.io/badge/Locales-12-A78BFA?style=for-the-badge&labelColor=160D33" alt="12 Locales" />
+  <img src="https://img.shields.io/badge/Privacy-No%20RECORD_AUDIO-2FF7B5?style=for-the-badge&labelColor=160D33" alt="Privacy: No RECORD_AUDIO" />
 
-## Tech Stack & Privacy Audit
+  <br />
 
-- **Stack:** Kotlin `2.0.21`, Jetpack Compose (Material 3), Media3 / ExoPlayer, `kapt` (no KSP).
-- **Permissions Audit:** Merged manifest contains neither `RECORD_AUDIO` nor `SYSTEM_ALERT_WINDOW`.
-- **Offline & Metadata:** Library and playback history stay on device. Network lyrics lookup (LRCLIB) is opt-in only; `Strict Offline Mode` blocks network requests.
-- **Tests (v1.0.0):** 47 unit tests passed, 0 failed.
+  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&pause=1000&color=2FF7B5&background=160D3300&center=true&vCenter=true&width=700&lines=Offline-first+Android+audio+%26+video+player;Private+by+design%3A+no+ads%2C+tracking%2C+or+accounts;12+locales%2C+Arabic+RTL%2C+and+synced+lyrics" alt="DAWI Player features typing animation" />
+</div>
 
-## Download & Known Issues
+> [!WARNING]
+> **DAWI v1.2.0 requires uninstalling the old version first.**
+>
+> v1.2.0 changed from the previous **debug-signed build** to the **signed Release key**. Android will block an in-place upgrade because the signatures differ. Uninstall the debug/old version, then install v1.2.0.
 
-Download the preview build from the [Releases](https://github.com/AhmedMohamed144/DAWI-Player/releases) page.
+## Download v1.2.0
 
-Because `v1.0.0` is an early preview debug build, several known issues remain documented in the release notes, including:
-- Home screen widget controls/tap actions across launchers (observed on HyperOS) and static logo previews in the picker.
-- Light Mode Mini-player contrast and list row clipping behind the mini-player.
-- Misplaced `Show categories` toggles inside `Library & Filters` (users cannot yet replace the top category row with playlists).
-- Vertical text overlap and BiDi parentheses issues in `Memories` and the Share Quote card.
-- Placeholder `Video` settings page, `0 min · 0 plays` summary inconsistency, and no export/import backup button yet.
-- Localization currently limited to **English** and **Arabic (`العربية`)**.
+| Architecture | Package | Size |
+|:---|:---|---:|
+| **ARM64** | [Download arm64-v8a APK](https://github.com/AhmedMohamed144/DAWI-Player/releases/download/v1.2.0/app-arm64-v8a-release.apk) | ~17.25 MB |
+| **Universal** | [Download universal APK](https://github.com/AhmedMohamed144/DAWI-Player/releases/download/v1.2.0/app-universal-release.apk) | ~37.08 MB |
 
-> Note: Upgrading later from a debug-signed APK to a release-signed APK requires uninstalling the debug build first.
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/Screenshot_2026-12-28-23-23-38-854_com.dawi.player.jpg" alt="DAWI Player screenshot 1" width="360" /></td>
+    <td align="center"><img src="docs/screenshots/Screenshot_2026-12-28-23-24-11-610_com.dawi.player - Copy.jpg" alt="DAWI Player screenshot 2" width="360" /></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/Screenshot_2026-12-28-23-24-18-794_com.dawi.player - Copy.jpg" alt="DAWI Player screenshot 3" width="360" /></td>
+    <td align="center"><img src="docs/screenshots/Screenshot_2026-12-28-23-24-26-235_com.dawi.player.jpg" alt="DAWI Player screenshot 4" width="360" /></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/Screenshot_2026-12-28-23-24-45-813_com.dawi.player - Copy.jpg" alt="DAWI Player screenshot 5" width="360" /></td>
+    <td align="center"><img src="docs/screenshots/Screenshot_2026-12-28-23-24-59-512_com.dawi.player.jpg" alt="DAWI Player screenshot 6" width="360" /></td>
+  </tr>
+</table>
+
+## Features
+
+- **Local library:** Songs, albums, artists, folders, playlists, and videos.
+- **Offline playback:** Media3 playback, playlists, queue management, sleep timer, and A-B repeat.
+- **Synced lyrics:** Embedded or local `.lrc` lyrics, timing controls, and optional LRCLIB lookup.
+- **Sound Studio:** 10-band equalizer, presets, Bass Boost, Reverb, Virtualizer, and volume boost.
+- **Customizable:** Dark, light, and system themes, cover glow, custom backdrops, and app icon variants.
+- **Home widgets:** Playback controls and listening shortcuts from the Android home screen.
+- **Privacy:** No ads, accounts, analytics SDKs, or `RECORD_AUDIO` permission.
+- **Localization:** English and 11 additional locales with Arabic RTL support.
+- **Updates:** Optional on-demand update checks through GitHub Releases.
+
+<details>
+  <summary><strong>Arabic Overview — نظرة عامة بالعربية</strong></summary>
+
+  <div dir="rtl">
+
+  **داوي بلاير** مشغّل صوتيات ومقاطع فيديو للأندرويد يعمل مباشرة من مكتبة الجهاز، ويعتمد خصوصية المستخدم من دون إعلانات أو تتبع أو حسابات.
+
+  - مكتبة محلية للموسيقى والألبومات والفنانين والمجلدات وقوائم التشغيل والفيديوهات.
+  - تشغيل غير متصل، وضعيات متقدمة، منبه نوم، وقائمة انتظار، وتكرار جزء محدد.
+  - كلمات متزامنة من ملفات `.lrc` أو البيانات المدمجة، مع بحث اختياري عبر LRCLIB.
+  - إعدادات صوتية متقدمة: معادلّ 10 نطاقات، مؤثرات صوتية، وتحكم بالسرعة والنغمة.
+  - واجهة قابلة للتخصيص، دعم كامل للعربية واتجاه RTL، و12 لغة.
+  - لا يتطلب إذن تسجيل الصوت ولا يجمع تحليلات أو بيانات الاستخدام.
+
+  </div>
+</details>
+
+## Tech Stack
+
+- **Language:** Kotlin
+- **UI:** Jetpack Compose with Material 3
+- **Playback:** Media3 / ExoPlayer
+- **Storage:** Room with on-device playback history and settings
+- **Minimum platform:** Android 8.0+ / API 26
+
+## Privacy
+
+DAWI does not request `RECORD_AUDIO`. Library metadata, playlists, and listening history remain on the device. LRCLIB lyrics lookup is optional and can be disabled through Strict Offline Mode.
+
+See [PRIVACY.md](PRIVACY.md) for the complete privacy details.
 
 ## Build From Source
 
-```powershell
-.\gradlew.bat --no-daemon :app:assembleDebug testDebugUnitTest
+**Linux / macOS**
+
+```bash
+./gradlew assembleRelease
 ```
 
-## Planned Next (v1.1 Refactor)
+**Windows**
 
-- Full Light Mode Mini-player fix and unified Design System (no diagonal gloss sheen, curated themes & icons, bundled Arabic + Latin font, reduced card soup).
-- Reliable interactive home screen widgets with real layout previews.
-- Clear category visibility controls / playlist-first filtering, plus BiDi and `Memories` / Share Quote fixes.
-- Polished Profile achievements with updated cross-free 3D chess pieces (`Pawn → Bishop → Knight → Rook → Queen → King`).
-- Expanded global language support (`fr`, `de`, `es`, `tr`, `zh`, `ja`, `ko`, `hi`).
+```powershell
+.\gradlew.bat assembleRelease
+```
+
+<div align="center">
+  <img src="https://capsule-render.vercel.app/api?type=waving&color=0:160D33,100:2FF7B5&height=150&section=footer" alt="DAWI Player wave footer" />
+</div>
